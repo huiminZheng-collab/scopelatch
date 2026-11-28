@@ -15,10 +15,14 @@ The public Zenodo API was read on 2026-11-28 and its filename, size and MD5 matc
 
 ## Teaching slides
 
-The offline English and Chinese web decks are a separate November 11 teaching snapshot based on the October 14 local manuscript revision. The public English copy adds only the evaluation-context sentence documented in slides/README.md; its scientific numbers are unchanged. The slide README is replaced by a concise public usage/version note. Local QA screenshots and private review notes are not published or represented as new browser verification.
+The offline web deck is a separate November 11 teaching snapshot based on the October 14 local manuscript revision. The initial mirror also contained a Chinese deck; that HTML and its language-switch link were removed from the current repository at the author's request. Historical commits and original local snapshots are preserved. Chinese speaker notes in the English presentation remain available. The public English copy adds only the evaluation-context sentence documented in slides/README.md; its scientific numbers are unchanged. The slide README is replaced by a concise public usage/version note. Local QA screenshots and private review notes are not published or represented as new browser verification.
 
 ## Current mirror
 
 Assembled on 2026-11-28 under the author's explicit instruction to upload ScopeLatch artifacts and consider the web slides. Only the existing artifact ZIP, its extracted members, the web deck and public release documentation are included. No private research workspace, manuscript source, credentials, signing keys, internal reports, in-review sequel material or Git history is included.
 
 RELEASE-MANIFEST.sha256 covers public payload files except itself. It is an unsigned integrity manifest, not a timestamp, authorship proof or signed release. GitHub publication date does not replace the original archival record. Zenodo was not changed and no new archival version was published.
+
+## GitHub Pages update
+
+On 2026-11-28 the author requested removal of the Chinese slide deck and direct browser access to the English HTML. A root landing redirect and `.nojekyll` file provide a plain static GitHub Pages site from main/root; the README links to the live presentation. No scientific results, original artifact bytes, or archived proofs are changed.

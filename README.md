@@ -22,7 +22,7 @@ These guarantees are conditional. Trusted approval and host identity, protected 
 | August 12, 2026 | Original conference submission recorded; artifact v1.0.0 released on Zenodo. |
 | 2026 | Accepted at ISAICS 2026. No exact acceptance-notification date is inferred here. |
 | October 14, 2026 | Local manuscript revision used as the later teaching-deck baseline. |
-| November 11, 2026 | English web teaching deck and Chinese companion prepared. |
+| November 11, 2026 | English web teaching deck prepared. |
 | November 28, 2026 | This GitHub mirror and project introduction assembled. |
 
 ## Downloads and navigation
@@ -31,7 +31,7 @@ These guarantees are conditional. Trusted approval and host identity, protected 
 - **All artifact versions:** concept DOI [10.5281/zenodo.21898078](https://doi.org/10.5281/zenodo.21898078). Use the version DOI above when citing these exact bytes.
 - **Original ZIP:** [ScopeLatch-artifact-v1.0.0.zip](releases/ScopeLatch-artifact-v1.0.0.zip), byte-identical to the publicly archived checksum.
 - **Browsable code and formal models:** [artifact/](artifact/); begin with [ARTIFACT.md](artifact/ARTIFACT.md) for the original claim-to-command map and dependency requirements.
-- **English offline web slides:** [slides/index.html](slides/index.html); [Chinese companion](slides/index-zh.html); [usage notes](slides/README.md). Download this repository and open the HTML locally. GitHub's normal file view displays source rather than running the slides.
+- **English slides — [Play online](https://huiminzheng-collab.github.io/scopelatch/slides/)** using GitHub Pages; [HTML source](slides/index.html); [usage notes](slides/README.md). The GitHub `blob` page displays HTML source; use the live Pages link to present. Offline use is still available by downloading the repository and opening `slides/index.html`.
 - **Release identity and limitations:** [PROVENANCE.md](PROVENANCE.md), [RELEASE-MANIFEST.sha256](RELEASE-MANIFEST.sha256), [RIGHTS.md](RIGHTS.md).
 
 The historical artifact and later teaching deck are deliberately separate versions. Original files and results have not been rewritten to imply later experiments were part of the August artifact. No new research campaign, dependency installation or proof rebuild was performed for this mirror.

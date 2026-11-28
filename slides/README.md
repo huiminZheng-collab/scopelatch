@@ -1,6 +1,6 @@
 # ScopeLatch teaching slides
 
-Open [index.html](index.html) for the English deck, or [index-zh.html](index-zh.html) for the Chinese companion. Dependencies are bundled for offline use; no Node installation is needed. Arrow keys/Space navigate, F toggles fullscreen, O opens overview, and N toggles Chinese notes **inside the same window**. Do not expose notes unintentionally when projecting.
+Play the English deck online at [GitHub Pages](https://huiminzheng-collab.github.io/scopelatch/slides/), or open [index.html](index.html) locally. The Chinese slide deck and language-switch link have been removed from the current repository at the author's request. Chinese speaker notes remain available with N. Dependencies are bundled for offline use; no Node installation is needed. Arrow keys/Space navigate, F toggles fullscreen, O opens overview, and N toggles Chinese notes **inside the same window**. Do not expose notes unintentionally when projecting.
 
 This is the November 11, 2026 teaching deck prepared with AI assistance and based on the October 14 local manuscript revision. It is supplementary teaching material, not the official proceedings PDF or independently verified final submission attachment. It contains 16 main slides and 8 backups. The long notes need rehearsal and shortening for a 15-minute presentation; their presence is not a validated timing claim.
 
