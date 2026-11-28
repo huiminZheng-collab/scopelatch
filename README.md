@@ -14,6 +14,18 @@ It combines authenticated approval envelopes, actor-bound unit permits, shared a
 
 These guarantees are conditional. Trusted approval and host identity, protected shared linearizable state without external rollback, and mediation of relevant effect paths remain deployment assumptions. The one-byte lease coordinates cooperating adapters; it is **not** protection against arbitrary SQLite writers. Finite checks and model-level proofs are not whole-program or host-wide verification. The reference artifact is not a production sandbox, an AgentOS, or a live approval UI.
 
+## Follow-on projects in the same research line
+
+ScopeLatch is the starting point of a research line on controlling and accounting for LLM-agent tool effects. The following projects address distinct follow-on questions:
+
+| Project | Research focus | Public materials |
+| --- | --- | --- |
+| **EffectIR — Translation-Validated Effect Refinement for Untrusted Agent Runtimes** | Independently validate a finite concrete effect program proposed by an untrusted runtime/lowerer, including payload, multiplicity, affine-slot and typed dependency commitments. | [Repository, paper and artifact](https://github.com/huiminZheng-collab/effectir) |
+| **EffectSvc-F — Fork-Fenced Boundaries for Single-Use Durable Authority under Copy and Rollback** | Study how single-use authority can be maintained under copying, rollback, crashes and forks, and the conditions needed for fork-fenced recovery. | [Repository, paper and artifact](https://github.com/huiminZheng-collab/effectsvc-f) |
+| **ECS-0 — Accounting Source-Erased Provider Edges with an Executable Authority Core** | Connect independently recognized committed provider edges to approved ordered source occurrences, yielding an injection and footprint count bound for a fixed unary adapter under explicit assumptions. | [Repository and paper](https://github.com/huiminZheng-collab/ecs0); [archived artifact V3.3.1](https://doi.org/10.5281/zenodo.22699836) |
+
+These are separate research works, not additional results of ScopeLatch's August 2026 artifact. Their linked public snapshots are prepublications; no conference acceptance is claimed for them here, and they may differ from later submission manuscripts. The research lineage does not itself establish a mechanically verified end-to-end composition of all projects.
+
 ## Dates and versions
 
 | Date | Milestone |
