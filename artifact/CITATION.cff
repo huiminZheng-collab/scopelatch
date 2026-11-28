@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this artifact, please cite it using the metadata below."
+title: "ScopeLatch: Reproducibility Artifact for Authenticated Approval Envelopes and Bounded LLM-Agent Tool Effects"
+type: software
+version: 1.0.0
+date-released: 2026-08-12
+doi: 10.5281/zenodo.21898079
+url: "https://doi.org/10.5281/zenodo.21898079"
+license: MIT
+authors:
+  - family-names: Zheng
+    given-names: Huimin
+    email: zhenghm@ahstu.edu.cn
+    affiliation: Anhui Science and Technology University
+  - family-names: Li
+    given-names: Rui
+    email: 850175841@qq.com
+    affiliation: Anhui Science and Technology University
+keywords:
+  - LLM agents
+  - tool-use security
+  - approval authorization
+  - reference monitor
+  - formal verification
+  - Lean 4
+  - OpenClaw
+  - crash consistency
+abstract: >-
+  ScopeLatch studies how a tool approval remains bound to its execution
+  principal, request, action, and budget across concurrency, retries, crashes,
+  and target changes. This artifact contains Lean 4 formal models and proofs,
+  Python reference implementations and regressions, finite-state checks, a
+  pinned OpenClaw runtime boundary harness, and reproduction scripts.

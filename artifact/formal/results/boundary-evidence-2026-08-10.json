@@ -1,0 +1,33 @@
+{
+  "hard_link_content": {
+    "alias_mutation_error": null,
+    "alias_mutation_succeeded": true,
+    "dispatch_allowed": true,
+    "hard_link_created": true,
+    "observed_content": "mutated through alias",
+    "same_object_content_race_observed": true
+  },
+  "interpretation": "Malformed stores fail during construction and release the lease. The SQLite and hard-link cases are expected counterexamples outside complete mediation, not prevented attacks.",
+  "malformed_storage": {
+    "corrupt_constructor_failed": true,
+    "corrupt_exception": "DatabaseError",
+    "corrupt_lease_released": true,
+    "truncated_constructor_failed": true,
+    "truncated_exception": "DatabaseError",
+    "truncated_lease_released": true
+  },
+  "noncooperating_sqlite": {
+    "counterexample_observed": true,
+    "database_committed_count": 1,
+    "database_event_count": 2,
+    "external_effect_count": 2,
+    "first_effect_allowed": true,
+    "invariant_check_before_reuse": true,
+    "lease_blocked_raw_client": false,
+    "raw_client_changed_rows": 1,
+    "second_effect_allowed": true
+  },
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python_version": "3.12.13",
+  "schema": "agent-approval.boundary-evidence.v1"
+}

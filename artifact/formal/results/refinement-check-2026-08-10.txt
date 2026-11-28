@@ -1,0 +1,162 @@
+VeriGate Python-to-Lean refinement check
+Date: 2026-08-10
+
+Command
+-------
+powershell -NoProfile -ExecutionPolicy Bypass -File \
+  .\scripts\check-refinement.ps1 \
+  -PythonExecutable <python.exe>
+
+Toolchain
+---------
+- Python 3 from the Codex bundled workspace runtime
+- Lean 4.32.2 official Windows toolchain
+- Project dependency: Lean Std only
+
+Checks
+------
+1. Python regression suite: 99 tests passed, including three 20-round
+   conflicting-method races, twelve SQLite/lease regressions, six trace-only
+   gateway regressions, fourteen temporal-policy regressions and eleven pinned
+   OpenClaw/path-object regressions, twelve stable-handle regressions and
+   thirteen approval-resolution regressions.
+2. The Python lifecycle monitor generated a 19-event accepted trace over five
+   permits. It covers all eight executable action kinds: reserve, execute,
+   abort, crash, commit, resolveCommitted, resolveFailed, and revoke.
+3. The trace also covers reusable pre-effect abort, failed-outcome retirement,
+   externally confirmed commit, execution after revocation by a pre-existing
+   reservation, and abort-after-revocation retirement.
+4. Trace schema v2 records a complete abstract Python after-state for every
+   accepted event: all five permit phases, the exact effect and audit logs,
+   and the revocation bit.
+5. The exporter mapped the grant's five concrete permit identifiers to Fin 5.
+6. Lean accepted every action prefix and recomputed a state exactly equal to
+   the corresponding Python snapshot. The final state has four effects, three
+   audit entries, and revoked = true.
+7. The generated certificate instantiated run_fin_budget_safety, which proves
+   that every successfully replayed trace over Fin n has at most n effects.
+8. Every accepted mutable-monitor event was checked inside the monitor lock:
+   applying the independent pure snapshot kernel to the preceding projection
+   produced exactly the actual concrete after-state.
+9. The pure kernel's complete two-permit reachable graph contains 121 states.
+   The generator enumerated 15 actions at every state and emitted 1,815 Lean
+   checks: 286 accepted transitions and 1,529 rejections.
+10. Lean independently recomputed all 1,815 action results, including the full
+    successor snapshot for every accepted case.
+11. Concurrent execute/abort, commit/crash, and committed/failed resolution
+    races each produced exactly one successful event per trial; the losing
+    method stuttered and emitted no event.
+12. Every lifecycle call for a known grant was enclosed by a lock-held method
+    contract.  The contract replayed all new events from the entry projection
+    and required the replay result to equal the exit projection.  Therefore a
+    rejected call with no event had to stutter.  A regression that deliberately
+    changed the revocation bit without an event was detected.
+13. The successful public-method graph for two permits reached all 121 abstract
+    snapshots through 285 edges.  From one canonical concrete witness history
+    per snapshot, the checker exercised 1,831 representable public calls: 285
+    were accepted with the exact pure-kernel successor, and 1,546 were rejected
+    with an unchanged projection and no event.
+14. The SQLite/WAL adapter durably prepared a concrete permit before invoking
+    an external callback and committed the known outcome afterward.  Tests
+    confirmed WAL mode, synchronous=FULL and foreign-key enforcement.
+15. Deterministic loss after prepare and after effect left the same durable
+    prepared record; exclusive recovery converted it to unknown, never
+    available.  Retry remained denied and a one-permit grant caused at most one
+    recorded callback effect.
+16. Loss after durable commit preserved the committed result; callback
+    exceptions were treated as ambiguous; repeated recovery was idempotent;
+    failed resolution retired rather than restored the permit.
+17. Sixteen concurrent calls over a two-permit grant produced exactly two
+    successful callbacks with distinct stable idempotency keys.
+18. An OS-held one-byte startup lease rejected a second live database owner.
+    Explicit close released it, and a real terminated subprocess released it
+    through operating-system process cleanup.
+19. A strict OpenClaw-style envelope bound task, session, tool and canonical
+    arguments to the persistent request; unknown fields and argument tampering
+    were denied without a trace.
+20. Apart from internal SQLite authorization state, the trace-only callback
+    had no shell, target-filesystem, network or plugin path.  A destructive-
+    looking command was recorded as data while a sentinel file survived; two
+    permits bounded sixteen concurrent calls to two trace rows.
+21. A crash after trace insertion recovered as unknown and was never replayed.
+    A 100-task dry-run benchmark recorded 100 allows, denied all 100 replays,
+    and observed no crashes (P50 6.342 ms, P95 18.218 ms on this host).
+22. A fixed temporal batch enumerated distinct same-task/session request
+    digests.  Each action could be automatic at most once, and sixteen
+    concurrent distinct actions atomically shared a two-use batch budget.
+23. Burst admitted low/medium risk, cooling admitted only low risk, and expiry
+    required fresh approval.  Four frequent pre-boundary calls did not refresh
+    the ten-second boundary; rollback permanently invalidated the batch and a
+    new process-local layer knew no old approval.
+24. Lean proved for arbitrary finite elapsed-time/consume histories that age
+    does not decrease, remaining budget and policy capacity do not increase,
+    and later permission cannot appear if it was absent earlier.  It also
+    checked that resetting cooling age to zero reopens medium-risk authority.
+25. The synthetic temporal benchmark allowed 100 burst and 50 cooling-low
+    calls, required confirmation for 50 cooling-medium calls, and denied all
+    50 post-expiry retries.  Host accepted P50/P95 was 16.540/19.433 ms;
+    denial P50/P95 was 0.016/0.056 ms.
+26. The OpenClaw adapter was pinned to the 2026.8.1 source-contract target and
+    source commit
+    176716da74594b1cb44650a4db5f9d20b26ff683.  It parsed the documented
+    before_tool_call event/context projection and bound agent, session, run,
+    tool discriminators, tool-call identity and canonical parameters.
+27. OpenClaw-derived path hints were treated as non-authoritative.  Every tool
+    required an explicit path-parameter policy or explicit unbound status;
+    unknown tools, unknown fields and inconsistent scope failed closed.
+28. Existing and absent targets were rebound immediately before trace-only
+    dispatch.  Object replacement, raced leaf creation, workspace escape,
+    missing parents, symbolic links and a real Windows junction were denied
+    before permit reservation; argument and tool-call mutation also failed.
+29. Lean checked a pathname check/replace/use counterexample and proved that an
+    abstract stable handle uses only the approved object over arbitrary finite
+    histories.
+30. The minimal cooperating executor sealed object identity without holding a
+    descriptor during approval. After issue but before persistent reservation,
+    it opened without create/truncate flags, matched object identity and
+    generation, and then used only descriptor operations.
+31. Twelve executor regressions covered real reads/writes, sealed-argument
+    mutation, issue/acquire replacement, post-open replacement or deletion,
+    closed/wrong handles, payload bounds, eight-way dispatch and crash recovery.
+32. On the recorded Windows host, replacement and deletion after open were
+    denied with PermissionError. Portable test branches also checked that a
+    successful namespace change cannot redirect the retained descriptor.
+33. Lean proved the available/consumed/closed executor model targets only the
+    approved object at most once over arbitrary finite histories; closed and
+    consumed dispatches stutter.
+34. A separate audit examined published npm package openclaw@2026.7.1-2. The
+    pinned 2026.8.1 source-contract target was not an npm release on this date.
+35. The compiled stable hook combiner already made block terminal, retained the
+    first approval, and froze accumulated params against a different
+    lower-priority plugin after approval.
+36. Both compiled approval-wait paths retained a legacy fail-open branch for an
+    unresolved result when timeoutBehavior was allow, contrary to the current
+    official type comment that unresolved approvals always deny.
+37. The strict executable mirror issued a digest-bound receipt only for
+    explicit allow-once. Timeout, cancellation, denial and allow-always issued
+    nothing; mismatch retired the receipt; eight consumers had one winner.
+38. Lean proved arbitrary finite strict histories emit at most one effect and
+    that every effect equals the bound digest. The 100-task proxy compared 10
+    unresolved legacy effects with zero under strict no-retry or fresh retry.
+
+Result
+------
+PASS.  Every prefix of the all-action concrete trace agrees with Lean.  In
+addition, the complete two-permit reachable pure kernel agrees with Lean on
+all 1,815 accepted and rejected state/action cases.  Public method calls on a
+canonical witness history for each abstract snapshot satisfy the method-level
+contract in all 1,831 checked cases.  This removes dependence on a single
+selected trace and checks rejected stuttering as well as accepted events.  The
+leased persistent adapter, trace-only gateway, temporal layer, pinned
+OpenClaw/path adapter, cooperating descriptor executor and strict approval
+receipt also pass their
+suites, but that evidence is not a
+power-cut, storage-stack, clock or operating-system proof.  It does not cover
+arbitrary schedules,
+non-cooperating database users, SQLite VFS/filesystem behavior, risk-label
+correctness, CPython or OS descriptor semantics, a live OpenClaw runtime,
+JavaScript/broker/UI refinement,
+non-cooperating callers, content snapshots, hard-link aliases, or arbitrary
+downstream tools.  The benchmark's 149 avoided prompts
+use an artificial per-action baseline and ignore batch-review cost; it is not a
+user-experience result.

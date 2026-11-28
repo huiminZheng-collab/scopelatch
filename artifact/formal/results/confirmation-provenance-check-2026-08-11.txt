@@ -1,0 +1,100 @@
+ScopeLatch confirmation-provenance check
+Date: 2026-08-11
+
+1. Python reference monitor
+
+Command:
+  python -m unittest tests.test_confirmation_provenance -v
+
+Result:
+  PASS: 13 confirmation-origin regressions.
+  PASS: 123 tests in the complete Python suite.
+
+Covered cases:
+  - timeout, denial, cancellation, disconnect, malformed input, and
+    unauthenticated allow close without authority;
+  - a late allow cannot revive a terminal request;
+  - duplicate delivery returns the same stable confirmation event;
+  - conflicting replies and cross-request response-evidence reuse create no
+    new event;
+  - checked snapshot restore preserves terminality, event identity, and spent
+    issuance budget;
+  - concurrent duplicate resolution has one event identity;
+  - concurrent issuance under budget two has exactly two successful issues;
+  - executable counts satisfy N_effect <= N_admit <= N_issue <= budget.
+
+Boundary:
+  The caller is assumed to authenticate the response identifier. Snapshot
+  validation is structural and binding validation, not secure persistence,
+  anti-rollback storage, or an approval-UI protocol.
+
+2. Lean 4.32.2
+
+Command:
+  powershell -ExecutionPolicy Bypass -File .\scripts\run-lean.ps1
+
+Result:
+  PASS: Lake completed 12 build jobs.
+  PASS: proof sources contain no sorry/admit placeholders.
+  PASS: axiom audit completed.
+
+New checked results in VeriGate/ConfirmationProvenance.lean:
+  - full_budget_chain
+  - capacity_nonincreasing_without_confirmation
+  - terminal_nonrevival
+  - timeout_then_late_allow_has_no_authority
+  - restart_and_replan_cannot_confirm
+  - two_budget_rejects_third_issue
+
+The full theorem is parameterized by any natural-number budget and any finite
+action list. It is a theorem of the functional protocol model, not of Python,
+JavaScript, a UI, authentication code, or storage.
+
+3. TLA+/TLC 2.19
+
+Fixed command:
+  powershell -ExecutionPolicy Bypass -File .\scripts\run-tlc.ps1 -Model confirmation
+
+Fixed result:
+  PASS: 173 states generated, 80 distinct states, 0 states left on queue.
+  Complete state-graph depth: 9.
+  Invariants: TypeOK, BudgetChain, ConfirmationProvenance,
+  TerminalNonRevival, and SetAccounting.
+
+Unsafe command:
+  powershell -ExecutionPolicy Bypass -File .\scripts\run-tlc.ps1 -Model confirmation-unsafe
+
+Unsafe result:
+  EXPECTED FAIL: ConfirmationProvenance after three states.
+  Trace: Pending -> Timeout/Terminal -> Restart-generated E2/Confirmed while
+  authenticated remains empty. This is the silent-reauthorization witness.
+
+4. Pinned published OpenClaw broker
+
+Command:
+  powershell -ExecutionPolicy Bypass -File .\scripts\check-confirmation-provenance.ps1
+
+Package:
+  openclaw@2026.7.1-2
+  compiled approval module SHA-256:
+  02e0b2199ad0ccdea06f7a7516642ca9b6265e8d05a2859816cd3497adb2c7c1
+
+Result:
+  PASS: seven broker-only scenarios.
+  - duplicate allow: first accepted, duplicate refused;
+  - allow then deny: allow wins, late deny refused;
+  - deny then allow: deny wins, late allow refused;
+  - allow before timeout: allow accepted;
+  - timeout then late allow: null decision, late allow refused;
+  - abort then late allow: request rejected, late allow refused;
+  - broker stop then late allow: request rejected, late allow refused.
+
+All requests leave the pending map empty and all seven generated identifiers
+are distinct. The JSON record is openclaw-broker-races-2026-08-11.json.
+
+Boundary:
+  This directly imports the compiled EmbeddedPluginApprovalBroker but starts no
+  Gateway, channel, UI, model, plugin, or tool. The positive terminality result
+  does not erase the separately recorded fail-open behavior: a higher deferred
+  approval compatibility branch can reinterpret the broker's null timeout
+  decision as permission when timeoutBehavior is allow.

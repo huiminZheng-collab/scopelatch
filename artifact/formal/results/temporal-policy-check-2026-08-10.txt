@@ -1,0 +1,61 @@
+VeriGate monotonically tightening temporal-policy check
+Date: 2026-08-10 (Asia/Shanghai)
+
+Toolchain
+---------
+Python 3.12.13 (MSC v.1944, 64 bit)
+Lean 4.32.2 official Windows toolchain; dependency: Std only
+
+Commands
+--------
+<python.exe> -m unittest tests.test_temporal_policy -v
+powershell -ExecutionPolicy Bypass -File .\scripts\run-lean.ps1
+<python.exe> -m prototype.temporal_benchmark \
+  --actions-per-phase 100 \
+  --json-output formal\results\temporal-policy-benchmark-2026-08-10.json
+
+Result
+------
+14 temporal-policy tests passed.  The unified suite passed 63 tests and Lean
+built 8 jobs with no `sorry` or `admit` placeholders.
+
+Checked scenarios
+-----------------
+1. Exact boundaries select burst before 10 seconds, cooling from 10 through
+   less than 30 seconds, and expired at 30 seconds.
+2. Medium risk is automatic only in burst; low risk remains automatic in
+   cooling; high risk is not inherited by the default batch policy.
+3. Four frequent dispatches just before the burst boundary do not extend it.
+4. Unapproved actions and confirmation denials do not consume batch budget.
+5. Each approved action digest is automatic at most once.
+6. Sixteen concurrent distinct calls over a two-use batch produce exactly two
+   trace records; the other fourteen fail on temporal budget.
+7. Clock rollback permanently invalidates the batch.
+8. A new process-local temporal layer has no residual approval.
+9. Only a fresh trusted approval can open a new burst.
+10. Invalid deadlines, expanding cooling authority, cross-task action sets,
+    duplicate/oversized configurations, and empty batches fail closed.
+11. Lean proves age monotonicity, budget monotonicity, policy-capacity
+    antitonicity and absence of newly appearing permission for arbitrary
+    finite elapsed-time/consume histories.
+12. Lean checks that resetting cooling age to zero would reopen medium risk.
+
+Synthetic benchmark
+-------------------
+One batch enumerated 200 actions.  Burst allowed 100; cooling allowed 50 low-
+risk actions and required confirmation for 50 medium-risk actions; expiry
+denied all 50 retried medium-risk actions.  Accepted P50/P95 was
+16.5395/19.4332 ms and denied P50/P95 was 0.0161/0.0563 ms on this host.
+
+The reported 149 avoided prompts compare one batch approval with an artificial
+baseline that prompts once for each of 150 automatically executed actions.
+It does not count the cognitive cost of reviewing 200 enumerated actions and
+is not evidence about real OpenClaw completion, risk labels, or user behavior.
+
+Boundary
+--------
+The Lean theorem models discrete monotone age and trusted risk labels.  It does
+not prove Python's monotonic clock, the classification of real actions, the
+trusted provenance of `approve_batch`, CPython locking, or persistence.  Batch
+state is intentionally process-local and restart fails closed.  Individual
+accepted calls still use the leased crash-conservative SQLite adapter.

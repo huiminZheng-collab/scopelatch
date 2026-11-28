@@ -1,0 +1,17 @@
+{
+  "allowed": 100,
+  "crashes": 0,
+  "denied": 100,
+  "dispatches": 200,
+  "journal_mode": "wal",
+  "p50_ms": 6.342,
+  "p95_ms": 18.2176,
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python_version": "3.12.13",
+  "schema": "verigate.trace-benchmark.v1",
+  "sqlite_version": "3.50.4",
+  "synchronous": 2,
+  "task_count": 100,
+  "total_duration_ms": 3061.0497,
+  "trace_records": 100
+}

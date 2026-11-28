@@ -1,0 +1,4 @@
+ScopeLatch artifact v1.0.0
+Source commit: 2521e168e40ce832f145406052106519000da05a
+Archive DOI: 10.5281/zenodo.21898079
+Built at: 2026-08-12T08:14:51Z

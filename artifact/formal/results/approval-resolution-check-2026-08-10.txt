@@ -1,0 +1,89 @@
+VeriGate OpenClaw approval-resolution check
+============================================
+
+Date
+----
+2026-08-10 (Asia/Shanghai)
+
+Published package provenance
+----------------------------
+npm latest: openclaw@2026.7.1-2
+npm tarball SHA-1: 4583b987ea7277230ce1c7b2b8535d3e219f57ac
+npm tarball SHA-512 integrity:
+  ycF3yPcbjN6bUPeaUx6Mh6vze1hQWoD3CT/wWcmD7a8xaHHHRUaAlaq+lFxMHf1ssEgODVAwjlzYqp2twkYZ7g==
+Node: v24.16.0
+npm: 11.13.0
+
+The earlier source-contract target openclaw@2026.8.1 is not a published npm
+version: `npm view openclaw@2026.8.1 version` returned E404 on this date.
+
+Audited compiled artifacts
+--------------------------
+hook-runner-global-BmIrGlLG.js
+  SHA-256: c066170e97a2355603f0bdd3079a687bf835632856a741fa9a92683d7d4b2750
+  runBeforeToolCall lines 836--853: block is terminal; first approval is
+  sticky; after approval, accumulated params are frozen against a different
+  lower-priority plugin.
+
+agent-tools.before-tool-call-C95DXQXZ.js
+  SHA-256: 02e0b2199ad0ccdea06f7a7516642ca9b6265e8d05a2859816cd3497adb2c7c1
+  embedded approval path lines 1212--1228 and Gateway path lines 1319--1335:
+  explicit allow-once/allow-always permits, but an unresolved result also
+  permits when legacy timeoutBehavior is allow.
+
+Current official documentation
+------------------------------
+https://docs.openclaw.ai/plugins/hooks#tool-call-policy
+
+The documented hook type marks timeoutBehavior deprecated and says unresolved
+approvals always deny. It also states that modifying handlers run sequentially
+by priority, block:true is terminal, and policy-hook timeout fails closed.
+The published stable runtime therefore has a narrow legacy compatibility path
+that disagrees with the current unresolved-approval statement.
+
+Reproduction
+------------
+python -m unittest tests.test_approval_composition -v
+python -m prototype.approval_benchmark --task-count 100 --timeout-every 10
+powershell -ExecutionPolicy Bypass -File .\scripts\run-lean.ps1
+
+Executable result
+-----------------
+PASS: 13 approval-composition regressions; 99 total regressions.
+
+The Python mirror confirms the existing cross-plugin parameter freeze and the
+legacy timeout-allow counterexample. The strict variant issues a receipt only
+for explicit allow-once, binds it to the canonical tool/parameter digest,
+retires it on mismatch, and gives exactly one winner among eight concurrent
+matching consumers.
+
+Synthetic prompt/safety proxy
+-----------------------------
+100 tasks; every tenth first approval times out.
+
+Strategy             Prompts  Completed  Unresolved effects
+Legacy timeout allow     100        100                  10
+Strict, no retry         100         90                   0
+Strict, fresh retry      110        100                   0
+
+Strict local decision path: P50 0.0234 ms; P95 0.0259 ms.
+
+These timings exclude human delay. Completion means the local synthetic
+protocol admitted the inert call; it is not live OpenClaw task completion or a
+human-subject usability result.
+
+Lean result
+-----------
+VeriGate/ApprovalResolution.lean checks the legacy timeout-allow witness and
+proves for arbitrary finite strict histories that at most one effect is
+emitted and every effect equals the receipt's bound digest. Timeout,
+allow-always and digest mismatch close without an effect; a second dispatch
+after successful use stutters.
+
+Boundary
+--------
+This was a compiled-package source audit and executable semantic mirror, not a
+successfully started Gateway or refinement proof of OpenClaw JavaScript. The
+model does not prove broker delivery, UI authenticity, human liveness, Node,
+or plugin honesty. A production patch should remove or override the legacy
+fail-open branch at the host boundary and retest the real approval broker.

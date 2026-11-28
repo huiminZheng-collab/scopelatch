@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>ScopeLatch · ISAICS 2026 Conference Talk</title>
+  <link rel="stylesheet" href="vendor/reveal/reveal.css">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="assets/talk.css">
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+  <!-- ==================== 1. TITLE ==================== -->
+  <section id="title" class="title-slide" data-main="1" data-title="1. ScopeLatch — Title" data-note="1">
+    <div class="slide-body cover-body">
+      <div class="cover-top">
+        <span class="conference-badge">ISAICS 2026</span>
+        <span class="artifact-pill">Artifact DOI: 10.5281/zenodo.21898079</span>
+      </div>
+      <h1>ScopeLatch</h1>
+      <p class="paper-title">Authenticated Approval Envelopes<br>for Bounded LLM-Agent Tool Effects</p>
+      <div class="authors">
+        <p class="author-names">Huimin Zheng <span class="author-and">and</span> Rui Li</p>
+        <p class="affiliation">Anhui Science and Technology University</p>
+      </div>
+      <div class="cover-pillars">
+        <div class="pillar-card">
+          <strong>System Mechanism</strong>
+          <span>Authenticated approval records, host-bound principal checks &amp; shared linearizable ledger</span>
+        </div>
+        <div class="pillar-card">
+          <strong>Lean 4 Formal Proofs</strong>
+          <span>Approval correspondence, principal agreement, budget bounds &amp; recovery counterexamples</span>
+        </div>
+        <div class="pillar-card">
+          <strong>Pinned-Runtime Evaluation</strong>
+          <span>OpenClaw 2026.7.1-2 broker analysis, 100 local file operations &amp; boundary negative controls</span>
+        </div>
+      </div>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 2. THREAT MODEL (CONCEPT ART) ==================== -->
+  <section id="threat-model" data-main="2" data-title="2. Threat Model and Working Assumptions" data-note="2">
+    <div class="slide-body image-body">
+      <header><h2>Threat Model and Working Assumptions</h2></header>
+      <figure class="kurama-art">
+        <img src="assets/naruto-kurama-myojinmon-v1.png" width="1672" height="941" alt="Naruto facing Kurama constrained behind multiple Myojinmon torii gates.">
+      </figure>
+      <div class="assumption-copy">
+        <div class="threat-statement">
+          <p class="threat-lead">We do not assume the agent is benign</p>
+          <p class="threat-detail">An agent or attacker may resubmit requests, <strong>copy</strong> approval records, and arrange replays or interleaved concurrent executions.</p>
+        </div>
+        <p class="assumption-label">Working conditions adopted in this talk</p>
+        <div class="assumption-list">
+          <div class="assumption-item">
+            <h3>1. Trusted Approval &amp; Host Identity</h3>
+            <p>The approval side authenticates explicit user decisions; the host environment supplies the execution principal.</p>
+          </div>
+          <div class="assumption-item">
+            <h3>2. One Shared Ledger per Scope</h3>
+            <p>Entry points in the same scope share a linearizable ledger for atomic reservation, without external rollback.</p>
+          </div>
+          <div class="assumption-item">
+            <h3>3. Protected Calls Pass the Entry Point</h3>
+            <p>Complete mediation is stated as a deployment condition, not claimed as a host-wide proof of the prototype.</p>
+          </div>
+        </div>
+      </div>
+      <p class="image-credit">AI-generated concept illustration (fan art)</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 3. MOTIVATION: WHY ONE APPROVAL EXECUTES TWICE ==================== -->
+  <section id="motivation" data-main="3" data-title="3. Why One Approval Can Execute Twice" data-note="3">
+    <div class="slide-body">
+      <header><h2>Why One Approval Can Execute Twice</h2></header>
+      <div class="approval-banner">
+        <span class="banner-tag">User Approval</span>
+        <p>“In this session, <code>worker-7</code> may pay Alice ¥1000 — <strong>at most once</strong>.”</p>
+      </div>
+      <div class="three-cards">
+        <div class="card risk-card">
+          <div class="card-head"><span class="step-badge">Risk 1</span><h3>Concurrent Workers</h3></div>
+          <p>Two worker processes handle the same request in parallel. Both check <em>“Is there a valid approval?”</em>, both read the same copyable record and get <strong>Yes</strong>, and <strong>each executes once</strong>.</p>
+        </div>
+        <div class="card risk-card fragment" data-fragment-index="0">
+          <div class="card-head"><span class="step-badge">Risk 2</span><h3>Crash After Tool Effect</h3></div>
+          <p>The payment succeeds, but the process crashes before recording completion. On restart, <em>“no success record”</em> is interpreted as <em>“never executed”</em>, triggering a <strong>second payment</strong>.</p>
+        </div>
+        <div class="card risk-card fragment" data-fragment-index="1">
+          <div class="card-head"><span class="step-badge">Risk 3</span><h3>Duplicate Delivery</h3></div>
+          <p>The same approval reply arrives twice across the channel; if treated as a fresh approval event, the execution allowance <strong>silently doubles</strong>.</p>
+        </div>
+      </div>
+      <p class="closing-line fragment" data-fragment-index="2">Approval records are <em>copyable data</em>; execution allowance must be <em>non-copyable shared state</em>.</p>
+      <p class="source-note">None of these requires a malicious agent — parallel dispatch, timeout retries, and crash recovery produce them in honest code. (Payment is illustrative; our experiments use local file I/O.)</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 4. SYSTEM ARCHITECTURE ==================== -->
+  <section id="architecture" data-main="4" data-title="4. System Architecture at a Glance" data-note="4">
+    <div class="slide-body">
+      <header><h2>System Architecture at a Glance</h2></header>
+      <div class="arch-diagram">
+        <div class="arch-top-row">
+          <div class="arch-box untrusted-box">
+            <span class="box-tag">Outside Trust Boundary</span>
+            <h3>Agent / Worker</h3>
+            <p>Submits structured tool requests; may copy records or retry, but cannot forge approvals or host identity</p>
+          </div>
+          <div class="arch-box host-box">
+            <span class="box-tag">Trusted Host Adapter</span>
+            <h3><code>HostActorContext</code></h3>
+            <p>Supplies authenticated <code>principal_id</code>, <code>session_id</code> &amp; domain (never read from agent arguments)</p>
+          </div>
+        </div>
+        <div class="arch-connectors-top">
+          <svg viewBox="0 0 1240 52" class="arch-top-svg" role="img" aria-label="Requests and host identity flow into Execution Entry Point">
+            <defs>
+              <marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 L 2.5 5 z" fill="#16756e"/>
+              </marker>
+              <marker id="arch-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 L 2.5 5 z" fill="#a24c27"/>
+              </marker>
+            </defs>
+            <path d="M 302 2 L 302 20 Q 302 26 308 26 L 504 26 Q 510 26 510 32 L 510 47" fill="none" stroke="#a24c27" stroke-width="2.5" marker-end="url(#arch-warm)"/>
+            <text x="415" y="18" text-anchor="middle" fill="#a24c27" font-size="16" font-weight="600">structured request</text>
+            <path d="M 938 2 L 938 20 Q 938 26 932 26 L 736 26 Q 730 26 730 32 L 730 47" fill="none" stroke="#16756e" stroke-width="2.5" marker-end="url(#arch-arrow)"/>
+            <text x="825" y="18" text-anchor="middle" fill="#16756e" font-size="16" font-weight="600">host-authenticated identity</text>
+          </svg>
+        </div>
+        <div class="arch-mid-row">
+          <div class="arch-box comp-box">
+            <h3>Approval Side</h3>
+            <p>Authenticates explicit user decision (<code>allow-once</code>) over canonical scope</p>
+          </div>
+          <div class="arch-h-bi">
+            <div class="bi-leg">
+              <span>pending request<br>+ challenge <span data-math="n_c"></span></span>
+              <b class="arr-l">←</b>
+            </div>
+            <div class="bi-leg bi-ret">
+              <b class="arr-r">→</b>
+              <span>authenticated<br>record</span>
+            </div>
+          </div>
+          <div class="arch-box monitor-box">
+            <span class="box-tag accent-tag">Reference Monitor</span>
+            <h3>Execution Entry Point</h3>
+            <p>Verifies HMAC &amp; fields · Checks principal at 3 stages · Reserves slot before calling tool</p>
+          </div>
+          <div class="arch-h-arrow"><span>verified call</span><b>→</b></div>
+          <div class="arch-box comp-box">
+            <h3>Executor &amp; Tool Target</h3>
+            <p>Re-checks principal; operates through pre-verified file descriptor</p>
+          </div>
+        </div>
+        <div class="arch-ledger-link">
+          <span>① atomic reserve (linearization point) ↑↓ ② commit result / retain <code>Unknown</code></span>
+        </div>
+        <div class="arch-box ledger-box">
+          <h3>Shared Linearizable Ledger (SQLite WAL)</h3>
+          <p>Tracks per-slot consumption state: <code>Available</code> · <code>Reserved</code> (<code>Prepared</code>) · <code>Committed</code> · <code>Unknown</code> · <code>Retired</code></p>
+        </div>
+      </div>
+      <p class="closing-line">Entry points within the same authorization scope share <strong>one linearizable ledger</strong>.</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 5. AUTHENTICATED APPROVAL ENVELOPES & PERMITS ==================== -->
+  <section id="envelope-permit" data-main="5" data-title="5. Authenticated Approval Envelopes and Unit Permits" data-note="5">
+    <div class="slide-body">
+      <header><h2>Authenticated Approval Envelopes and Unit Permits</h2></header>
+      <div class="two-col-equal">
+        <div class="panel-box">
+          <div class="panel-header">
+            <span class="panel-num">1</span>
+            <h3>Approval Record (Table I)</h3>
+          </div>
+          <div class="formula-box" data-math="c = \mathrm{HMAC\text{-}SHA256}_{k_{ui}}\!\bigl(\operatorname{enc}(v, d, p, s, r, h_{\sigma}, b, n_c)\bigr)" data-display="true"></div>
+          <table class="field-table">
+            <tbody>
+              <tr><td><span data-math="v, d"></span></td><td><code>schema</code>, <code>decision</code> (must be <code>allow-once</code>)</td></tr>
+              <tr><td><span data-math="p, s, r"></span></td><td><code>principal_id</code>, <code>session_id</code>, <code>request_id</code></td></tr>
+              <tr><td><span data-math="h_{\sigma}"></span></td><td><code>action_digest</code> of canonical operation scope <span data-math="\sigma"></span></td></tr>
+              <tr><td><span data-math="b, n_c"></span></td><td><code>budget</code> (allowance units), 256-bit <code>challenge</code></td></tr>
+            </tbody>
+          </table>
+          <p class="panel-foot">Field-by-field match produces confirmation identity <span data-math="e_u"></span> and instance <span data-math="\alpha=(\sigma, e_u, b)"></span>. Identical replays yield the same <span data-math="e_u"></span> without adding budget.</p>
+        </div>
+
+        <div class="panel-box fragment" data-fragment-index="0">
+          <div class="panel-header">
+            <span class="panel-num">2</span>
+            <h3>Unit Execution Permit (Slot <span data-math="i < b"></span>)</h3>
+          </div>
+          <div class="formula-box" data-math="g_i = \mathrm{MAC}_{k}\!\bigl(t, s, p, \operatorname{canon}(a), e_u, h_{\mathrm{pre}}, i, e, n_g, \tau\bigr)" data-display="true"></div>
+          <ul class="compact-list">
+            <li><strong>Context &amp; Epoch Binding:</strong> Binds precondition digest <span data-math="h_{\mathrm{pre}}"></span>, monotonic task generation (epoch <span data-math="e"></span>), permit nonce <span data-math="n_g"></span>, and expiry <span data-math="\tau"></span>.</li>
+            <li><strong>No Revival Across Restarts:</strong> Monotonic epoch <span data-math="e"></span> prevents permits from an older epoch from becoming valid again.</li>
+            <li><strong>Three-Stage Principal Check:</strong> Principal <span data-math="p"></span> is checked at <strong>issuance</strong>, <strong>admission</strong>, and <strong>execution</strong>.</li>
+          </ul>
+          <p class="panel-foot">Ledger reservation is the linearization point between competing consumers.</p>
+        </div>
+      </div>
+      <p class="source-note">Modified fields, wrong key, cross-request use, challenge reuse, or late replies to terminated requests cannot create authorization.</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 6. FORMALIZATION ROADMAP ==================== -->
+  <section id="roadmap" data-main="6" data-title="6. Formalization Roadmap and Evidence Hierarchy" data-note="6">
+    <div class="slide-body">
+      <header><h2>Formalization Roadmap and Evidence Hierarchy</h2></header>
+      <table class="model-table">
+        <thead>
+          <tr><th>Formal Model (Sec. III)</th><th>Lean 4 Module</th><th>Properties Accounted For</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Approval-Composition</strong></td>
+            <td><code>ActorBoundEnvelope.lean</code></td>
+            <td>Prior approval correspondence, principal agreement, and <span data-math="N_{\mathrm{effect}}\le N_{\mathrm{admit}}\le N_{\mathrm{issue}}\le b_{\alpha}"></span></td>
+          </tr>
+          <tr>
+            <td><strong>2. Permit-Lifecycle</strong></td>
+            <td><code>BudgetLifecycle.lean</code><br><code>PersistentRecovery.lean</code></td>
+            <td>Reservation, cancellation, execution, crash &amp; recovery — at most one effect per permit (<span data-math="|E(q)|\le b"></span>)</td>
+          </tr>
+          <tr>
+            <td><strong>3. Method-Level</strong></td>
+            <td><code>Executable.lean</code><br><code>MethodRefinement.lean</code></td>
+            <td>Executable kernel soundness/completeness; public methods with attempt IDs &amp; epochs replay as lifecycle steps</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="tool-grid">
+        <div class="tool-box">
+          <strong>Lean 4 (General Inductive Proofs)</strong>
+          <p>Symbolic seal for approval authentication (only trusted <code>UIApprove</code> events register approvals); proves properties for <em>any finite run</em> and <em>any finite permit budget</em>.</p>
+        </div>
+        <div class="tool-box">
+          <strong>TLA+ / TLC (Finite State Exploration)</strong>
+          <p>Exhaustively checks state transitions and finds counterexamples in <em>stated finite configurations</em> (e.g., 29 / 317 / 80 states). Never conflated with general proofs.</p>
+        </div>
+      </div>
+      <div class="evidence-bar">
+        <span><strong>Evidence Hierarchy:</strong></span>
+        <span class="ev-step">Lean General Theorems</span><b>≻</b>
+        <span class="ev-step">Executable Kernel &amp; Refinement</span><b>≻</b>
+        <span class="ev-step">Python Finite Checks (1,831 calls)</span><b>≻</b>
+        <span class="ev-step">Pinned OpenClaw &amp; 100-File Tests</span>
+      </div>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 7. APPROVAL CORRESPONDENCE ==================== -->
+  <section id="correspondence" data-main="7" data-title="7. Approval Correspondence and Principal Binding" data-note="7">
+    <div class="slide-body">
+      <header><h2>Approval Correspondence &amp; Principal Binding</h2></header>
+      <div class="eq-banner">
+        <span class="eq-label">One-Way Correspondence (Eq. 1)</span>
+        <div data-math="\forall x \in \operatorname{effects}(\rho),\quad \exists u \in \operatorname{approvals}(\rho),\quad u \prec_{\rho} x \;\land\; \operatorname{Match}(u,x) \;\land\; \operatorname{actor}(x) = \operatorname{principal}(u)" data-display="true"></div>
+      </div>
+      <div class="proof-center">
+        <div class="inference-tree">
+          <div class="premises">
+            <span><span data-math="q"></span> reachable from initial state</span>
+            <span data-math="x \in \operatorname{effectLog}(q)"></span>
+          </div>
+          <div class="conclusion fragment" data-fragment-index="0">
+            <span data-math="\operatorname{actor}(x) = C.\mathrm{principal} \;\;\land\;\; x.\mathrm{permit.payload} = C \;\;\land\;\; C \in \operatorname{trustedApprovals}(q)"></span>
+          </div>
+          <span class="rule-caption">Proven invariant in <code>ActorBoundEnvelope.lean</code> (<span data-math="C"></span>: expected approval fields)</span>
+        </div>
+      </div>
+      <div class="counterpoint fragment" data-fragment-index="1">
+        <p><strong>Ablation Counterexample (<code>actor_check_removal_allows_cross_principal_effect</code>):</strong></p>
+        <p>If downstream principal checks at admission/execution are omitted, <code>worker-2</code> can consume a permit issued to <code>worker-1</code> while the numerical counters still satisfy <span data-math="1 \le 1 \le 1 \le 1"></span>.</p>
+      </div>
+      <p class="closing-line">Principal agreement and numerical budget bounds are independent properties — both must be proved.</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 8. PERMIT LIFECYCLE ==================== -->
+  <section id="lifecycle" data-main="8" data-title="8. One Permit, One Effect: The Unit-Permit Lifecycle" data-note="8">
+    <div class="slide-body">
+      <header><h2>One Permit, One Effect: The Unit-Permit Lifecycle</h2></header>
+      <div class="svg-container">
+        <svg viewBox="0 0 1240 360" class="lifecycle-svg" role="img" aria-label="Unit-permit lifecycle state machine">
+          <defs>
+            <marker id="arrow-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 L 2.5 5 z" fill="#16756e"/>
+            </marker>
+            <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 L 2.5 5 z" fill="#a24c27"/>
+            </marker>
+            <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 L 2.5 5 z" fill="#4f626d"/>
+            </marker>
+          </defs>
+
+          <!-- Top abort arc: Reserved -> Available -->
+          <path d="M 440 82 C 390 24, 200 24, 155 79" fill="none" stroke="#16756e" stroke-width="2.5" marker-end="url(#arrow-main)"/>
+          <text x="295" y="24" text-anchor="middle" class="svg-label-accent">abort (no effect confirmed → reusable)</text>
+
+          <!-- Main row states -->
+          <rect x="45" y="82" width="220" height="86" rx="8" class="svg-state-usable"/>
+          <text x="155" y="118" text-anchor="middle" class="svg-state-title">Available</text>
+          <text x="155" y="146" text-anchor="middle" class="svg-state-sub">can be reserved</text>
+
+          <line x1="265" y1="125" x2="355" y2="125" stroke="#16756e" stroke-width="3" marker-end="url(#arrow-main)"/>
+          <text x="310" y="112" text-anchor="middle" class="svg-edge-label">reserve</text>
+
+          <rect x="365" y="82" width="220" height="86" rx="8" class="svg-state-usable"/>
+          <text x="475" y="118" text-anchor="middle" class="svg-state-title">Reserved</text>
+          <text x="475" y="146" text-anchor="middle" class="svg-state-sub">slot held; no effect yet</text>
+
+          <line x1="585" y1="125" x2="675" y2="125" stroke="#16756e" stroke-width="3" marker-end="url(#arrow-main)"/>
+          <text x="630" y="112" text-anchor="middle" class="svg-edge-label">execute</text>
+          <text x="630" y="148" text-anchor="middle" class="svg-label-muted">(+g to E)</text>
+
+          <rect x="685" y="82" width="220" height="86" rx="8" class="svg-state-box"/>
+          <text x="795" y="118" text-anchor="middle" class="svg-state-title">Effected</text>
+          <text x="795" y="146" text-anchor="middle" class="svg-state-sub">effect in E(q); unbooked</text>
+
+          <line x1="905" y1="125" x2="995" y2="125" stroke="#16756e" stroke-width="3" marker-end="url(#arrow-main)"/>
+          <text x="950" y="112" text-anchor="middle" class="svg-edge-label">commit</text>
+
+          <rect x="1005" y="82" width="200" height="86" rx="8" class="svg-state-box"/>
+          <text x="1105" y="118" text-anchor="middle" class="svg-state-title">Committed</text>
+          <text x="1105" y="146" text-anchor="middle" class="svg-state-sub">completion booked</text>
+
+          <!-- Bottom row states: Retired and Unknown -->
+          <rect x="365" y="248" width="220" height="84" rx="8" class="svg-state-muted"/>
+          <text x="475" y="284" text-anchor="middle" class="svg-state-title">Retired</text>
+          <text x="475" y="311" text-anchor="middle" class="svg-state-sub">permanently closed</text>
+
+          <rect x="685" y="248" width="220" height="84" rx="8" class="svg-state-warn"/>
+          <text x="795" y="284" text-anchor="middle" class="svg-state-title-warn">Unknown</text>
+          <text x="795" y="311" text-anchor="middle" class="svg-state-sub-warn">outcome uncertain</text>
+
+          <!-- Vertical / diagonal transitions to bottom row -->
+          <line x1="450" y1="168" x2="450" y2="240" stroke="#4f626d" stroke-width="2.2" marker-end="url(#arrow-muted)"/>
+          <text x="438" y="210" text-anchor="end" class="svg-label-muted">abort (if revoked)</text>
+
+          <path d="M 545 168 L 715 244" fill="none" stroke="#a24c27" stroke-width="2.2" stroke-dasharray="6,5" marker-end="url(#arrow-warm)"/>
+          <text x="642" y="194" text-anchor="start" class="svg-label-warm">recoverPrepared</text>
+
+          <line x1="795" y1="168" x2="795" y2="240" stroke="#a24c27" stroke-width="2.5" marker-end="url(#arrow-warm)"/>
+          <text x="807" y="210" text-anchor="start" class="svg-label-warm">crash</text>
+
+          <!-- Unknown resolution transitions -->
+          <line x1="685" y1="290" x2="588" y2="290" stroke="#4f626d" stroke-width="2.2" marker-end="url(#arrow-muted)"/>
+          <text x="635" y="276" text-anchor="middle" class="svg-label-muted" style="font-size:15px">resolveFailed</text>
+
+          <path d="M 905 290 C 1020 290, 1105 248, 1105 171" fill="none" stroke="#16756e" stroke-width="2.5" marker-end="url(#arrow-main)"/>
+          <text x="1072" y="284" text-anchor="start" class="svg-label-accent">resolveCommitted</text>
+        </svg>
+      </div>
+      <div class="two-col-notes">
+        <p><strong>Multiple Reservations Allowed:</strong> A permit may cycle through <code>Available → Reserved → Available</code> whenever cancellation confirms no effect occurred.</p>
+        <p><strong>Crucial Distinction:</strong> <code>Effected</code> means the external effect has occurred; <code>Committed</code> means completion was recorded. A crash between them leaves <code>Unknown</code>.</p>
+      </div>
+      <p class="closing-line">Reservations may occur many times; the same permit may enter the effect list <span data-math="E(q)"></span> <strong>at most once</strong>.</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 9. SAFETY INVARIANT & WEAK EXECUTE RULE ==================== -->
+  <section id="invariant" data-main="9" data-title="9. The Safety Invariant and the Weak Execute Rule" data-note="9">
+    <div class="slide-body">
+      <header><h2>The Safety Invariant and the Weak <code>Execute</code> Rule</h2></header>
+      <p class="notation">Notation: <span data-math="E(q)"></span> is the effect list of state <span data-math="q"></span> (a list with multiplicity); <span data-math="\varphi_q(g)"></span> is the phase of permit <span data-math="g"></span>.</p>
+      <div class="invariant-card">
+        <div class="inv-header">Inductive Safety Invariant <span data-math="I(q) \triangleq"></span> ① <span data-math="\land"></span> ② <span style="font-weight:400;opacity:0.92;">(state predicate <code>Safe q</code> in <code>BudgetLifecycle.lean</code>)</span></div>
+        <div class="inv-items">
+          <div class="inv-row">
+            <span class="part-number">①</span>
+            <div>
+              <div data-math="\operatorname{Nodup}\bigl(E(q)\bigr)" data-display="true"></div>
+              <p><strong>Effect-list uniqueness:</strong> No permit appears more than once in <span data-math="E(q)"></span>.</p>
+            </div>
+          </div>
+          <div class="inv-row fragment" data-fragment-index="0">
+            <span class="part-number">②</span>
+            <div>
+              <div data-math="\forall g,\quad \varphi_q(g) \in \{\mathrm{Available},\, \mathrm{Reserved}\} \;\Longrightarrow\; g \notin E(q)" data-display="true"></div>
+              <p><strong>Phase-to-history bridge:</strong> Any permit still in a reusable/executable phase has produced <em>no effect yet</em>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="two-col-equal fragment" data-fragment-index="1">
+        <div class="rule-panel">
+          <span class="label">The operational rule checks <em>only</em> the current phase:</span>
+          <div class="rule-math" data-math="\frac{\varphi_q(g) = \mathrm{Reserved}}{q \;\rightsquigarrow\; q'\bigl[\varphi(g) := \mathrm{Effected},\;\; E := g :: E(q)\bigr]} \;\;(\text{Execute})" data-display="true"></div>
+        </div>
+        <div class="why-panel">
+          <h3>Why not write <span data-math="g \notin E(q)"></span> in the premise of <code>Execute</code>?</h3>
+          <p>Assuming prior non-execution inside the transition rule would bake the conclusion into the premise. Keeping <code>Execute</code> weak makes uniqueness a genuine theorem derived from <span data-math="I(q)"></span>.</p>
+        </div>
+      </div>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 10. SINGLE-STEP SAFETY PROOF ==================== -->
+  <section id="execute-proof" data-main="10" data-title="10. Single-Step Safety Proof for Execute" data-note="10">
+    <div class="slide-body">
+      <header><h2>Single-Step Safety Proof for <code>Execute</code></h2></header>
+      <p class="notation">Assume <span data-math="I(q)"></span> and <span data-math="\varphi_q(g)=\mathrm{Reserved}"></span>. After <code>Execute</code>, <span data-math="\varphi_{q'}(g)=\mathrm{Effected}"></span> and <span data-math="E(q') = g :: E(q)"></span>.</p>
+      <div class="proof-center execute-tree">
+        <div class="inference-tree">
+          <div class="premises">
+            <div class="inference-tree sub-tree">
+              <div class="premises"><span data-math="I(q)"></span><span data-math="\varphi_q(g)=\mathrm{Reserved}"></span></div>
+              <div class="conclusion fragment" data-fragment-index="0"><span data-math="g \notin E(q)"></span></div>
+              <span class="rule-caption">by Conjunct ② of <span data-math="I(q)"></span></span>
+            </div>
+            <div class="inference-tree sub-tree">
+              <div class="premises"><span data-math="I(q)"></span></div>
+              <div class="conclusion fragment" data-fragment-index="0"><span data-math="\operatorname{Nodup}\bigl(E(q)\bigr)"></span></div>
+              <span class="rule-caption">by Conjunct ① of <span data-math="I(q)"></span></span>
+            </div>
+          </div>
+          <div class="conclusion fragment" data-fragment-index="1"><span data-math="\operatorname{Nodup}\bigl(g :: E(q)\bigr)"></span></div>
+          <span class="rule-caption fragment" data-fragment-index="1">Consing a fresh element <span data-math="g \notin E(q)"></span> onto a duplicate-free list preserves <code>Nodup</code></span>
+        </div>
+      </div>
+      <div class="two-col-equal fragment" data-fragment-index="2">
+        <div class="mini-card">
+          <strong>Preserving Conjunct ② for <span data-math="h = g"></span>:</strong>
+          <span>In <span data-math="q'"></span>, <span data-math="\varphi_{q'}(g) = \mathrm{Effected} \notin \{\mathrm{Available}, \mathrm{Reserved}\}"></span>, so <span data-math="g"></span> is no longer usable.</span>
+        </div>
+        <div class="mini-card">
+          <strong>Preserving Conjunct ② for <span data-math="h \neq g"></span>:</strong>
+          <span>Phase <span data-math="\varphi_{q'}(h) = \varphi_q(h)"></span> is unchanged; <span data-math="I(q)"></span> gives <span data-math="h \notin E(q)"></span>, and <span data-math="h \neq g \implies h \notin g :: E(q)"></span>.</span>
+        </div>
+      </div>
+      <p class="closing-line fragment" data-fragment-index="2">All other lifecycle rules leave <span data-math="E(q)"></span> unchanged and never return an effected permit to a reusable phase (Backup A &amp; B).</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 11. ARBITRARY FINITE RUNS & BUDGET BOUNDS ==================== -->
+  <section id="budget-proof" data-main="11" data-title="11. Arbitrary Finite Runs and Budget Bounds" data-note="11">
+    <div class="slide-body">
+      <header><h2>From Single Steps to Arbitrary Finite Runs &amp; Bounds</h2></header>
+      <div class="two-col-equal">
+        <div class="tree-box">
+          <span class="tree-title">1. Induction Over Arbitrary Finite Run Length</span>
+          <div class="inference-tree">
+            <div class="premises">
+              <span data-math="I(q_0)"></span>
+              <span><span data-math="\forall q, q',\; I(q) \land (q \rightsquigarrow q') \Rightarrow I(q')"></span></span>
+            </div>
+            <div class="conclusion fragment" data-fragment-index="0"><span data-math="\forall q,\quad \operatorname{Reachable}(q) \;\Longrightarrow\; I(q)"></span></div>
+            <span class="rule-caption"><code>reachable_safe</code> (and <code>durable_reachable_safe</code>)</span>
+          </div>
+          <p class="tree-note">Initial state has <span data-math="E(q_0)=[\,]"></span>; holds for any finite number of interleaved steps.</p>
+        </div>
+
+        <div class="tree-box fragment" data-fragment-index="1">
+          <span class="tree-title">2. From Uniqueness to Numerical Budget Bound</span>
+          <div class="inference-tree">
+            <div class="premises">
+              <span data-math="\operatorname{Nodup}\bigl(E(q)\bigr)"></span>
+              <span data-math="\forall g \in E(q),\; g \in P"></span>
+            </div>
+            <div class="conclusion"><span data-math="\bigl|E(q)\bigr| \;\le\; \bigl|P\bigr| \;=\; b"></span></div>
+            <span class="rule-caption"><code>budget_safety</code> for complete duplicate-free <span data-math="P = \operatorname{Fin}(b)"></span></span>
+          </div>
+          <p class="tree-note">Instantiating the permit type with <span data-math="\operatorname{Fin}(b)"></span> bounds total effects by <span data-math="b"></span>.</p>
+        </div>
+      </div>
+      <div class="count-chain-card fragment" data-fragment-index="2">
+        <div>
+          <strong>Approval-Composition Count Chain (Eq. 2, <code>full_budget_chain</code>):</strong>
+          <p>Counts units issued, admitted, and used for effects in the composition model (distinct from cumulative <code>reserve</code> attempts after cancellation).</p>
+        </div>
+        <div class="chain-formula" data-math="N_{\mathrm{effect}}(\alpha, \rho) \;\le\; N_{\mathrm{admit}}(\alpha, \rho) \;\le\; N_{\mathrm{issue}}(\alpha, \rho) \;\le\; b_{\alpha}" data-display="true"></div>
+      </div>
+      <p class="source-note">The budget <span data-math="b"></span> is a safety upper bound on effects; it does not guarantee task completion if crashes leave permits in <code>Unknown</code>.</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 12. CRASH RECOVERY & UNKNOWN COUNTEREXAMPLE ==================== -->
+  <section id="unknown" data-main="12" data-title="12. Crash Recovery: Ambiguity and the Unknown Counterexample" data-note="12">
+    <div class="slide-body">
+      <header><h2>Crash Recovery: Why <code>Unknown</code> Cannot Be Retried</h2></header>
+      <div class="two-col-asymmetric">
+        <div>
+          <span class="label">Recovery Ambiguity Witness (<code>PersistentRecovery.ambiguous_recovery</code>)</span>
+          <table class="recovery-table">
+            <thead>
+              <tr><th>Pre-Crash Execution History</th><th>Recovered Phase</th><th>Model Effect Log <span data-math="E(q)"></span></th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>History A:</strong> Prepared on disk; crashed <em>before</em> tool effect</td><td><strong class="warm">Unknown</strong></td><td><span data-math="[\,]"></span> (0 effects)</td></tr>
+              <tr><td><strong>History B:</strong> Tool effect occurred; crashed <em>before</em> commit</td><td><strong class="warm">Unknown</strong></td><td><span data-math="[g]"></span> (1 effect)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="conservative-box">
+          <h3>Conservative Recovery Rule</h3>
+          <p>Recovered storage state alone cannot distinguish History A from B. <code>Unknown</code> permits may only be resolved as <code>Committed</code> or <code>Retired</code> after checking — never reopened.</p>
+        </div>
+      </div>
+
+      <div class="unsafe-trace-panel fragment" data-fragment-index="0">
+        <div class="unsafe-head">
+          <strong class="warm">5-Step Counterexample If Adding <code>retryUnknown: Unknown → Reserved</code> (<code>one_permit_two_effects</code>)</strong>
+          <span>Invariant Conjunct ② fails at step 4 (<span data-math="g \in E"></span> while <span data-math="\varphi(g)=\mathrm{Reserved}"></span>)</span>
+        </div>
+        <div class="trace-nodes">
+          <div class="t-node"><strong>Available</strong><span><span data-math="E=[\,]"></span></span></div>
+          <div class="t-arrow"><small>reserve</small><b></b></div>
+          <div class="t-node"><strong>Reserved</strong><span><span data-math="E=[\,]"></span></span></div>
+          <div class="t-arrow"><small>execute</small><b></b></div>
+          <div class="t-node"><strong>Effected</strong><span><span data-math="E=[g]"></span></span></div>
+          <div class="t-arrow"><small>crash</small><b></b></div>
+          <div class="t-node warn-node"><strong>Unknown</strong><span><span data-math="E=[g]"></span></span></div>
+          <div class="t-arrow bad-arrow"><small>retryUnknown</small><b></b></div>
+          <div class="t-node bad-node"><strong>Reserved</strong><span><span data-math="E=[g]"></span></span></div>
+          <div class="t-arrow bad-arrow"><small>execute</small><b></b></div>
+          <div class="t-node bad-node"><strong>Effected</strong><span><span data-math="E=[g,g]"></span></span></div>
+        </div>
+      </div>
+      <p class="closing-line fragment" data-fragment-index="1">Trading away automatic retry preserves the budget bound without relying on tool-side idempotency.</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 13. MODEL TO EXECUTABLE CHECKS ==================== -->
+  <section id="refinement" data-main="13" data-title="13. Connecting Formal Models to Executable Checks" data-note="13">
+    <div class="slide-body">
+      <header><h2>Connecting Formal Models to Executable Checks</h2></header>
+      <div class="two-col-equal">
+        <div class="panel-box">
+          <div class="panel-header"><span class="panel-num">1</span><h3>Lean Executable Kernel (<code>Executable.lean</code>)</h3></div>
+          <div class="kernel-math">
+            <div data-math="\operatorname{applyAction}(q,\ell)=\operatorname{some}(q') \;\Longrightarrow\; q\rightsquigarrow q'" data-display="true"></div>
+            <div data-math="q\rightsquigarrow q' \;\Longrightarrow\; \exists\ell,\ \operatorname{applyAction}(q,\ell)=\operatorname{some}(q')" data-display="true"></div>
+          </div>
+          <ul class="compact-list">
+            <li><strong>Soundness &amp; Existential Completeness:</strong> Every accepted action is a legal transition, and every legal unlabelled transition is implemented by <em>some</em> action <span data-math="\ell"></span>.</li>
+            <li><strong>Attempt IDs &amp; Epochs:</strong> Distinguish successive reservations of the same permit; stale handles after cancellation are denied (<code>stale_attempt_is_denied</code>).</li>
+          </ul>
+        </div>
+
+        <div class="panel-box fragment" data-fragment-index="0">
+          <div class="panel-header"><span class="panel-num">2</span><h3>Method-Level Refinement (<code>MethodRefinement.lean</code>)</h3></div>
+          <div class="commuting-box">
+            <div class="sq-row">
+              <div class="sq-node">Method State <span data-math="m"></span></div>
+              <div class="sq-h-arrow"><span><code>invoke(f)</code> → emits events <span data-math="es"></span></span><b>⟶</b></div>
+              <div class="sq-node">Method State <span data-math="m'"></span></div>
+            </div>
+            <div class="sq-v-row">
+              <span class="sq-v-item">projection <span data-math="\pi"></span><i class="v-arrow-down"></i></span>
+              <span class="sq-v-item"><i class="v-arrow-down"></i><span data-math="\pi"></span> projection</span>
+            </div>
+            <div class="sq-row">
+              <div class="sq-node sq-life">Lifecycle <span data-math="\pi(m)"></span></div>
+              <div class="sq-h-arrow"><span>replay event trace <span data-math="es"></span></span><b>⟶</b></div>
+              <div class="sq-node sq-life">Lifecycle <span data-math="\pi(m')"></span></div>
+            </div>
+          </div>
+          <p class="panel-foot">Rejected calls stutter (<span data-math="\pi(m')=\pi(m)"></span>, no events). Induction over finite method sequences preserves <span data-math="\le n"></span> effects for <span data-math="\operatorname{Fin}(n)"></span> (<code>runMethods_fin_budget_safety</code>).</p>
+        </div>
+      </div>
+      <div class="python-bridge-bar fragment" data-fragment-index="1">
+        <strong>3. Python Implementation &amp; Trace Certificates (Distinct Evidence Tier):</strong>
+        <span>Pure snapshot kernel compares state transitions against event replay under the same lock and exports trace certificates replayed by Lean. Public-method checks cover <strong>1,831 calls</strong> (<strong>285 acceptances</strong>, <strong>1,546 rejections</strong> with unchanged relevant state) — finite behavior checks, not whole-program source verification.</span>
+      </div>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 14. IMPLEMENTATION & PINNED OPENCLAW ==================== -->
+  <section id="implementation-openclaw" data-main="14" data-title="14. Implementation and Pinned OpenClaw Approval Path" data-note="14">
+    <div class="slide-body">
+      <header><h2>Implementation &amp; Pinned OpenClaw Approval Path</h2></header>
+      <div class="two-col-equal">
+        <div class="panel-box">
+          <div class="panel-header"><span class="panel-num">A</span><h3>Concrete Implementation (Sec. IV-A–C)</h3></div>
+          <ul class="compact-list">
+            <li><strong>3-Stage Principal Binding:</strong> Python verifies HMAC-SHA256 &amp; <code>allow-once</code>; <code>HostActorContext</code> + <code>ActorBoundPermit</code> enforce principal agreement across issuance, admission, and execution.</li>
+            <li><strong>Two-Transaction SQLite Recovery:</strong> WAL + <code>synchronous=FULL</code>. Tx 1 (<code>BEGIN IMMEDIATE</code>) commits <code>Prepared</code> <em>before</em> the tool call; Tx 2 commits the result <em>after</em> return. Exclusive recovery (1-byte persistent lease lock) converts leftover <code>Prepared</code> rows to <code>Unknown</code>.</li>
+            <li><strong>Stable-Object File Descriptor Execution:</strong> Opens existing regular file (no create/truncate), verifies workspace/parent/target identity, reserves allowance, and performs bounded whole-file I/O through the <strong>same descriptor</strong>.</li>
+          </ul>
+        </div>
+
+        <div class="panel-box fragment" data-fragment-index="0">
+          <div class="panel-header"><span class="panel-num">B</span><h3>Pinned <code>OpenClaw 2026.7.1-2</code> Broker (Sec. IV-D)</h3></div>
+          <p class="small-lead">Directly imports exported <code>embedded-broker</code> class (npm package digests pinned). <code>broker</code> coordinates approval replies; <code>worker</code> executes tasks.</p>
+          <div class="path-compare">
+            <div class="path-card path-risk">
+              <h4>Upper Compatibility Call Path</h4>
+              <p>On timeout, the broker returns an unresolved <em>“no decision”</em> result, but compatibility branches (<code>timeoutBehavior: allow</code>) still proceed with execution.</p>
+            </div>
+            <div class="path-card path-safe">
+              <h4>ScopeLatch Strict Bridge Path</h4>
+              <p>Generates an approval receipt <strong>only on a matching <code>allow-once</code></strong> decision. Timeout, denial, <code>allow-always</code>, or digest mismatch produces no receipt.</p>
+            </div>
+          </div>
+          <p class="panel-foot">Version-scoped observation on <code>2026.7.1-2</code>: the caller's interpretation of an unresolved reply is part of the enforcement boundary.</p>
+        </div>
+      </div>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 15. EVALUATION: 100 FILE OPS & NEGATIVE CONTROLS ==================== -->
+  <section id="evaluation" data-main="15" data-title="15. Evaluation: 100 Local File Operations and Negative Controls" data-note="15">
+    <div class="slide-body">
+      <header><h2>Evaluation: 100 File Operations &amp; Boundary Controls</h2></header>
+      <p class="notation">Workload: 50 bounded reads + 50 bounded writes; first approval of every 10th request times out (compat. path allows all 100).</p>
+      <div class="metric-cards">
+        <div class="metric-card">
+          <strong class="metric-num">90 / 100</strong>
+          <h4>Completed in Round 1</h4>
+          <p>All 10 timed-out requests blocked; target files never accessed</p>
+        </div>
+        <div class="metric-card fragment" data-fragment-index="0">
+          <strong class="metric-num">10 / 10</strong>
+          <h4>Completed After Re-Approval</h4>
+          <p>Remaining 10 operations succeed only after new <code>allow-once</code> approvals</p>
+        </div>
+        <div class="metric-card fragment" data-fragment-index="0">
+          <strong class="metric-num">100 / 100</strong>
+          <h4>Replays Rejected</h4>
+          <p>Replaying all 100 completed operations is 100% rejected; 16-way race: ≤1 use/slot</p>
+        </div>
+      </div>
+      <div class="neg-controls-box fragment" data-fragment-index="1">
+        <div class="neg-title">Three Negative Controls Testing the Enforcement Boundary (Sec. V)</div>
+        <div class="neg-grid">
+          <div>
+            <strong>1. Corrupted / Truncated SQLite</strong>
+            <p>Adapter fails closed during initialization before any permit can be issued or used.</p>
+          </div>
+          <div>
+            <strong>2. Raw SQLite Lease Bypass</strong>
+            <p>A raw SQLite client ignoring the cooperative 1-byte lease can delete audit rows and reset a committed permit (<strong class="warm">2 external effects observed vs. 1 in DB</strong>).</p>
+          </div>
+          <div>
+            <strong>3. Hard-Link Concurrent Writer</strong>
+            <p>Another writer can modify file content via a hard link after descriptor acquisition (<strong>object identity ≠ frozen content</strong>).</p>
+          </div>
+        </div>
+      </div>
+      <p class="source-note">139 regression tests cover fixed implementation paths; P50/P95 latency (Intel i7-1360P, Win 11): 0.02/0.13 ms (approval check), 29.26/37.95 ms (local file effect). One run, no warm-up; excludes model inference, network, approval UI and human waiting. These are absolute latencies, not relative overhead.</p>
+    </div>
+    <aside class="notes"></aside>
+  </section>
+
+  <!-- ==================== 16. RELATED WORK, CONDITIONS & CONCLUSION (+ BACKUP STACK) ==================== -->
+  <section class="closing-stack">
+    <section id="conclusion" data-main="16" data-title="16. Related Work, Deployment Conditions, and Conclusion" data-note="16">
+      <div class="slide-body">
+        <header><h2>Related Work, Deployment Conditions &amp; Conclusion</h2></header>
+        <table class="related-main-table">
+          <thead>
+            <tr><th>Mechanism</th><th>Object Constrained</th><th>Consumption &amp; Recovery Handling</th><th>Evidence</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>CaMeL, Fides, PAuth</strong></td><td>Control/data flow, task-scoped permission</td><td>Constrain <em>what may be called</em>, not post-approval consumption</td><td>System / policy design &amp; evaluation</td></tr>
+            <tr><td><strong>Macaroons</strong></td><td>Credentials with contextual caveats</td><td>Single-use state &amp; crash recovery left to the application</td><td>Mechanism design &amp; implementation</td></tr>
+            <tr><td><strong>CapLease (v1)</strong></td><td>Action, confirmation, principal, budget</td><td>Durable prepare/commit; <strong>retries with stable tool-side idempotency key</strong></td><td>Proposition &amp; proof sketch; fault tests</td></tr>
+            <tr class="highlight-row"><td><strong>ScopeLatch</strong></td><td>User approval, principal, budget</td><td>Shared linearizable ledger; <strong>unclear retained as <code>Unknown</code> (no auto-retry)</strong></td><td>Lean 4 proofs; pinned OpenClaw &amp; file tests</td></tr>
+          </tbody>
+        </table>
+        <div class="two-col-equal">
+          <div class="cond-box">
+            <strong>Required Conditions for Proved Bounds:</strong>
+            <p>Trusted approval auth &amp; host identity · Shared linearizable ledger without rollback · Complete mediation (deployment condition) · Tool call matches counted-effect granularity.</p>
+          </div>
+          <div class="cond-box nonclaim-box">
+            <strong>Explicit Non-Claims (Sec. VII):</strong>
+            <p>Not a full-stack verification of Python/JS, SQLite, OS, or crypto · Prototype lease is cooperative (not host-wide mediation) · Not integrated with live OpenClaw UI.</p>
+          </div>
+        </div>
+        <p class="closing-line">Takeaway: Approval constraints must be enforced continuously across execution and recovery — not only when the user clicks “Allow”.</p>
+        <p class="source-note">Thank you! Artifact DOI: <code>10.5281/zenodo.21898079</code> · Press ↓ for Backup Slides A–H (Proofs, Examples &amp; Source Map).</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+
+    <!-- ==================== BACKUP A: FULL INVARIANT PRESERVATION ==================== -->
+    <section id="backup-invariant" data-backup="A" data-title="Backup A: Full Invariant Preservation — Rule by Rule" data-note="A">
+      <div class="slide-body">
+        <header><p class="backup-label">Backup A · Lifecycle Proof Details</p><h2>Full Invariant Preservation — Rule by Rule</h2></header>
+        <table class="compact-table">
+          <thead>
+            <tr><th>Transition Rule</th><th>Effect List <span data-math="E(q)"></span></th><th>Why <span data-math="I(q)"></span> (Both <span data-math="\operatorname{Nodup}(E)"></span> and Usable <span data-math="\Rightarrow g \notin E"></span>) Survives</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>Reserve(g)</code></td><td>Unchanged</td><td><code>Available → Reserved</code>; inductive hypothesis (IH) already ensures <span data-math="g \notin E(q)"></span></td></tr>
+            <tr><td><code>Abort(g)</code> (reusable)</td><td>Unchanged</td><td><code>Reserved → Available</code> (when not revoked); IH already ensures <span data-math="g \notin E(q)"></span></td></tr>
+            <tr><td><code>Abort(g)</code> (revoked)</td><td>Unchanged</td><td><code>Reserved → Retired</code>; <span data-math="g"></span> leaves the usable set <span data-math="\{\mathrm{Available}, \mathrm{Reserved}\}"></span></td></tr>
+            <tr><td><code>Execute(g)</code></td><td><span data-math="g :: E(q)"></span></td><td><code>Reserved</code> <span data-math="\Rightarrow g \notin E(q)"></span> (by IH) <span data-math="\Rightarrow \operatorname{Nodup}(g::E(q))"></span>; <span data-math="g"></span> moves to <code>Effected</code></td></tr>
+            <tr><td><code>Crash(g)</code></td><td>Unchanged</td><td><code>Effected → Unknown</code>; usable set does not grow</td></tr>
+            <tr><td><code>RecoverPrepared(g)</code></td><td>Unchanged</td><td>Durable extension: <code>Reserved → Unknown</code>; usable set strictly shrinks</td></tr>
+            <tr><td><code>Commit</code> / <code>ResolveCommitted</code></td><td>Unchanged</td><td><code>Effected / Unknown → Committed</code>; appends only to <code>auditLog</code></td></tr>
+            <tr><td><code>ResolveFailed(g)</code></td><td>Unchanged</td><td><code>Unknown → Retired</code>; execution allowance is never restored</td></tr>
+            <tr><td><code>Revoke</code></td><td>Unchanged</td><td>Flips <code>revoked := true</code>; blocks <em>future</em> <code>Reserve</code> steps (in-flight <code>Reserved</code> may finish)</td></tr>
+          </tbody>
+        </table>
+        <p class="source-note">Lean theorems: <code>BudgetLifecycle.step_preserves_safe</code> and <code>PersistentRecovery.durableStep_preserves_safe</code>.</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+
+    <!-- ==================== BACKUP B: EXECUTE SECOND CONJUNCT CASE SPLIT ==================== -->
+    <section id="backup-execute" data-backup="B" data-title="Backup B: Execute Preserves the Second Conjunct" data-note="B">
+      <div class="slide-body">
+        <header><p class="backup-label">Backup B · Lifecycle Proof Details</p><h2><code>Execute</code> Preserves Conjunct ② — Explicit Case Split</h2></header>
+        <p class="notation">Let <span data-math="R(q, h) \equiv \varphi_q(h) \in \{\mathrm{Available}, \mathrm{Reserved}\}"></span>. After <code>Execute(g)</code>, <span data-math="\varphi_{q'}(g)=\mathrm{Effected}"></span> and <span data-math="E(q') = g :: E(q)"></span>. Take any <span data-math="h"></span> with <span data-math="R(q', h)"></span>:</p>
+        <div class="case-split">
+          <div>
+            <h3>Case 1: <span data-math="h = g"></span></h3>
+            <p>By definition of the post-state <span data-math="q'"></span>, <span data-math="\varphi_{q'}(g) = \mathrm{Effected}"></span>.</p>
+            <p>This directly contradicts the assumption <span data-math="R(q', h)"></span> (<span data-math="\varphi_{q'}(g) \in \{\mathrm{Available}, \mathrm{Reserved}\}"></span>), discharging this branch.</p>
+          </div>
+          <div>
+            <h3>Case 2: <span data-math="h \neq g"></span></h3>
+            <p>The phase update only modifies <span data-math="g"></span>, so <span data-math="\varphi_{q'}(h) = \varphi_q(h)"></span> and <span data-math="R(q, h)"></span> holds in the pre-state.</p>
+            <p>By Conjunct ② of <span data-math="I(q)"></span>, <span data-math="h \notin E(q)"></span>. Since <span data-math="h \neq g"></span>, list membership gives <span data-math="h \notin g :: E(q) = E(q')"></span>.</p>
+          </div>
+        </div>
+        <div class="backup-conclusion" data-math="\forall h,\quad R(q', h) \;\Longrightarrow\; h \notin E(q')" data-display="true"></div>
+        <p class="closing-line">Combined with <span data-math="\operatorname{Nodup}(E(q'))"></span> from Slide 10, this establishes the full post-state invariant <span data-math="I(q')"></span>.</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+
+    <!-- ==================== BACKUP C: COUNT CHAIN NUMERICALLY ==================== -->
+    <section id="backup-counts" data-backup="C" data-title="Backup C: The Approval-Composition Count Chain" data-note="C">
+      <div class="slide-body">
+        <header><p class="backup-label">Backup C · Approval-Composition Model</p><h2>The Approval-Composition Count Chain, Numerically</h2></header>
+        <p class="notation">Let <span data-math="F = N_{\mathrm{effect}}"></span>, <span data-math="A = N_{\mathrm{admit}}"></span>, <span data-math="I = N_{\mathrm{issue}}"></span>, and budget <span data-math="b"></span>. Invariant: <span data-math="F \le A \le I \le b"></span> (initially <span data-math="0 \le 0 \le 0 \le b"></span>).</p>
+        <div class="count-rules">
+          <div>
+            <span><code>Issue</code> Step</span>
+            <span data-math="\frac{F \;\le\; A \;\le\; I \;<\; b}{F \;\le\; A \;\le\; I + 1 \;\le\; b}" data-display="true"></span>
+          </div>
+          <div>
+            <span><code>Admit</code> Step</span>
+            <span data-math="\frac{F \;\le\; A \;<\; I \;\le\; b}{F \;\le\; A + 1 \;\le\; I \;\le\; b}" data-display="true"></span>
+          </div>
+          <div>
+            <span><code>Effect</code> Step</span>
+            <span data-math="\frac{F \;<\; A \;\le\; I \;\le\; b}{F + 1 \;\le\; A \;\le\; I \;\le\; b}" data-display="true"></span>
+          </div>
+        </div>
+        <p class="source-note">Each accepting rule consumes a strict inequality in its guard; rejected calls, <code>UIApprove</code>, <code>Confirm</code>, <code>Timeout</code>, <code>Restart</code>, and <code>Replan</code> leave <span data-math="(F, A, I)"></span> unchanged. Full rules in <code>ActorBoundEnvelope.lean</code> also check confirmation stage, permit validity, principal, and slot.</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+
+    <!-- ==================== BACKUP D: WORKED EXAMPLE b = 3 ==================== -->
+    <section id="backup-b3" data-backup="D" data-title="Backup D: Worked Example with Budget b = 3" data-note="D">
+      <div class="slide-body">
+        <header><p class="backup-label">Backup D · Budget Semantics</p><h2>Worked Example: Budget <span data-math="b = 3"></span></h2></header>
+        <p class="notation">Scenario: User approves <code>worker-7</code> to read the same protected state file <strong>at most 3 times</strong> for an inspection round (slots 0, 1, 2).</p>
+        <table class="b3-table">
+          <thead>
+            <tr><th>Slot</th><th>Execution History</th><th>Final Phase</th><th>Model Effects</th><th>Reusable?</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>0</strong></td><td><code>reserve → abort</code> (no effect) <code>→ reserve → execute → commit</code></td><td><code>Committed</code></td><td>1</td><td>No (completed)</td></tr>
+            <tr><td><strong>1</strong></td><td><code>reserve → execute → crash</code> (outcome unclear)</td><td><strong class="warm">Unknown</strong></td><td>1</td><td><strong>No</strong> (isolated)</td></tr>
+            <tr><td><strong>2</strong></td><td><code>reserve → abort</code> (no effect confirmed)</td><td><code>Available</code></td><td>0</td><td><strong>Yes</strong> (independent)</td></tr>
+          </tbody>
+        </table>
+        <div class="three-cards compact-three">
+          <div class="mini-card"><strong>Reservation Attempts = 4 &gt; 3</strong><span>Cancellations with no effect allow re-reserving Slots 0 &amp; 2.</span></div>
+          <div class="mini-card"><strong>Model Effects = 2 ≤ 3</strong><span>Guaranteed never to exceed <span data-math="b = 3"></span> across all slots.</span></div>
+          <div class="mini-card"><strong>Completions = 1 &lt; 3</strong><span><code>Unknown</code> freezes only Slot 1; budget is an upper bound, not liveness.</span></div>
+        </div>
+        <p class="source-note">Illustrative example clarifying reservation attempts vs. model effects vs. confirmed completions (not a separate paper experiment).</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+
+    <!-- ==================== BACKUP E: STALE ATTEMPT NUMBERS ==================== -->
+    <section id="backup-attempt" data-backup="E" data-title="Backup E: Attempt Identifiers and Stale Handles" data-note="E">
+      <div class="slide-body">
+        <header><p class="backup-label">Backup E · Method-Level Refinement</p><h2>Attempt Identifiers: A Stale Handle Cannot Execute</h2></header>
+        <p class="notation">One permit <span data-math="g"></span>, two successive reservations (<code>MethodExample.stale_attempt_is_denied</code> in <code>MethodRefinement.lean</code>):</p>
+        <table class="attempt-table">
+          <thead>
+            <tr><th>Step</th><th>Method Invocation</th><th>Outcome</th><th>Method-State &amp; Lifecycle Explanation</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td><code>reserve(g, att₁)</code></td><td>Accepted</td><td>Permit <span data-math="g"></span> moves to <code>Reserved</code>; active attempt bound to <code>att₁</code></td></tr>
+            <tr><td>2</td><td><code>abort(g, att₁)</code></td><td>Accepted</td><td>Matches <code>att₁</code> with no effect confirmed; <span data-math="g"></span> returns to <code>Available</code></td></tr>
+            <tr><td>3</td><td><code>reserve(g, att₂)</code></td><td>Accepted</td><td>Fresh attempt ID <code>att₂ ≠ att₁</code> issued; active attempt is now <code>att₂</code></td></tr>
+            <tr class="rejected-row"><td>4</td><td><code>execute(g, att₁)</code></td><td><strong>Rejected</strong></td><td><strong>Stale attempt handle!</strong> <code>att₁ ≠ att₂</code>; state and <span data-math="E(q)"></span> unchanged</td></tr>
+            <tr><td>5</td><td><code>execute(g, att₂)</code></td><td>Accepted</td><td>Matches live reservation <code>att₂</code>; <span data-math="g"></span> moves to <code>Effected</code>, <span data-math="E=[g]"></span></td></tr>
+            <tr><td>6</td><td><code>commit(g, att₂)</code></td><td>Accepted</td><td>Matches <code>att₂</code>; <span data-math="g"></span> moves to <code>Committed</code> (total effects = 1)</td></tr>
+          </tbody>
+        </table>
+        <p class="closing-line">Attempt IDs distinguish successive reservations of the same permit; monotonic epochs <span data-math="e"></span> prevent old permits from reviving across task restarts.</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+
+    <!-- ==================== BACKUP F: EVIDENCE LEDGER ==================== -->
+    <section id="backup-evidence" data-backup="F" data-title="Backup F: Finite Checks vs. General Theorems" data-note="F">
+      <div class="slide-body">
+        <header><p class="backup-label">Backup F · Complete Evidence Ledger</p><h2>Finite Checks vs. General Theorems (Table II &amp; Sec. V)</h2></header>
+        <table class="compact-table evidence-table">
+          <thead>
+            <tr><th>Checked Object</th><th>Configuration / Scope</th><th>Reported Result in Paper</th><th>Evidence Kind</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Lean Lifecycle &amp; Envelope</strong></td><td>Arbitrary <span data-math="\operatorname{Fin}(b)"></span>, arbitrary finite run</td><td>All reachable states satisfy <span data-math="I(q)"></span>, correspondence, and <span data-math="|E(q)|\le b"></span></td><td><strong>Inductive proof</strong></td></tr>
+            <tr><td><strong>TLC Single-Permit Rules</strong></td><td>1 permit, finite TLA+ config</td><td><strong>29 states</strong> (repaired closes; naive check/use has 4-step counterexample)</td><td>Finite model check</td></tr>
+            <tr><td><strong>TLC Two-Permit Rules</strong></td><td>2 permits, finite TLA+ config</td><td><strong>317 states</strong> (repaired closes; unsafe retry gives 3 effects from 2 permits)</td><td>Finite model check</td></tr>
+            <tr><td><strong>TLC Approval-Confirmation</strong></td><td>Budget 2, depth 9</td><td><strong>80 distinct / 173 generated states</strong> (unsafe restart: 3-state counterexample)</td><td>Finite model check</td></tr>
+            <tr><td><strong>Concrete Trace Certificate</strong></td><td>5 permits, 19 events, 8 action kinds</td><td>Lean replays every prefix and verifies abstract state</td><td>Finite trace replay</td></tr>
+            <tr><td><strong>Lean Executable Kernel</strong></td><td>2 permits, 121 snapshots × 15 actions</td><td><strong>1,815 results</strong>: <strong>286 acceptances</strong>, <strong>1,529 rejections</strong></td><td>Finite recomputation</td></tr>
+            <tr><td><strong>Python Public Methods</strong></td><td>2 permits, public interface</td><td><strong>1,831 calls</strong>: <strong>285 acceptances</strong>, <strong>1,546 rejections</strong> (state unchanged)</td><td>Finite behavior check</td></tr>
+            <tr><td><strong>OpenClaw &amp; Local File Suite</strong></td><td>OpenClaw <code>2026.7.1-2</code> + 100 file ops</td><td>90 round-1 + 10 re-approved; <strong>100/100 replays rejected</strong> (139 tests)</td><td>Fixed-path test</td></tr>
+          </tbody>
+        </table>
+        <p class="source-note">Why 286 vs. 285 acceptances? The executable kernel allows choosing either initial permit (0 or 1), while the public interface deterministically selects the lowest-index available permit (0).</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+
+    <!-- ==================== BACKUP G: CAPLEASE COMPARISON ==================== -->
+    <section id="backup-related" data-backup="G" data-title="Backup G: Detailed Comparison with CapLease" data-note="G">
+      <div class="slide-body">
+        <header><p class="backup-label">Backup G · Related Work</p><h2>ScopeLatch vs. CapLease (v1, arXiv:2608.01710v1)</h2></header>
+        <table class="compact-table related-table">
+          <thead>
+            <tr><th>Dimension</th><th>CapLease (v1)</th><th>ScopeLatch (This Work)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Action, Principal &amp; Durable Budget</strong></td><td>Yes — binds canonical action, confirmation event, principal, session, task, and persistent budget</td><td>Acknowledged as shared prior design; binds 8-field HMAC approval record, host principal, and slot permits</td></tr>
+            <tr><td><strong>Issue–Admit–Effect Bound Chain</strong></td><td>Yes — Proposition 1 gives the same chain form as Eq. (2) under its stated conditions</td><td>Proved in Lean (<code>full_budget_chain</code>), alongside a separate cancellation/re-reservation lifecycle model</td></tr>
+            <tr><td><strong>Principal Agreement Property</strong></td><td>Checked across protocol stages</td><td>Proved as an independent Lean theorem + separated from count bound via ablation counterexample</td></tr>
+            <tr><td><strong>Recovery on Unclear Outcome</strong></td><td><strong>Resumes prepared slot and retries with the same stable idempotency key</strong></td><td><strong>Retains unclear execution as <code>Unknown</code> without automatic redispatch</strong></td></tr>
+            <tr><td><strong>What the Effect Bound Relies On</strong></td><td><strong>Tool-side idempotency contract</strong> (without it, issue/admit bounds hold, but effect bound does not follow)</td><td><strong>Ledger state machine alone</strong> (no reliance on tool-side idempotent retry; trades away automatic recovery)</td></tr>
+          </tbody>
+        </table>
+        <p class="source-note">Comparison is fixed against CapLease v1 as cited in the paper; each recovery choice targets a different operational trade-off.</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+
+    <!-- ==================== BACKUP H: THEOREM-TO-SOURCE MAP ==================== -->
+    <section id="backup-boundary" data-backup="H" data-title="Backup H: Theorem-to-Lean-Source Map" data-note="H">
+      <div class="slide-body">
+        <header><p class="backup-label">Backup H · Artifact Traceability</p><h2>Theorem-to-Lean-Source Map (<code>formal/lean/VeriGate/</code>)</h2></header>
+        <table class="compact-table source-map-table">
+          <thead>
+            <tr><th>Slide &amp; Claim in This Talk</th><th>Lean 4 Module</th><th>Primary Definitions &amp; Theorems</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Slides 5, 7:</strong> Symbolic approval seal &amp; fields</td><td><code>AuthenticatedEnvelope.lean</code></td><td><code>Payload</code>, <code>Tag</code>, <code>validEnvelope</code></td></tr>
+            <tr><td><strong>Slide 7:</strong> Principal &amp; field correspondence</td><td><code>ActorBoundEnvelope.lean</code></td><td><code>step_safe</code>, <code>run_safe</code>, <code>effect_actor_matches_approved_principal</code>, <code>effect_has_exact_field_ui_approval</code></td></tr>
+            <tr><td><strong>Slide 7:</strong> Downstream principal check ablation</td><td><code>ActorBoundEnvelope.lean</code></td><td><code>UnsafeActorExample.actor_check_removal_allows_cross_principal_effect</code></td></tr>
+            <tr><td><strong>Slide 11, Backup C:</strong> Approval count chain</td><td><code>ActorBoundEnvelope.lean</code></td><td><code>full_budget_chain</code></td></tr>
+            <tr><td><strong>Slides 8–11, Backups A–B:</strong> Lifecycle &amp; bound</td><td><code>BudgetLifecycle.lean</code></td><td><code>Step</code>, <code>Safe</code>, <code>step_preserves_safe</code>, <code>reachable_safe</code>, <code>PermitUniverse</code>, <code>nodup_subset_length</code>, <code>budget_safety</code></td></tr>
+            <tr><td><strong>Slide 12:</strong> 5-step <code>Unknown</code> retry counterexample</td><td><code>BudgetLifecycle.lean</code></td><td><code>UnsafeStep.retryUnknown</code>, <code>UnsafeExample.trace</code>, <code>UnsafeExample.one_permit_two_effects</code></td></tr>
+            <tr><td><strong>Slides 8, 12:</strong> Durable recovery &amp; ambiguity</td><td><code>PersistentRecovery.lean</code></td><td><code>DurableStep.recoverPrepared</code>, <code>durableStep_preserves_safe</code>, <code>durable_fin_budget_safety</code>, <code>RecoveryExample.ambiguous_recovery</code></td></tr>
+            <tr><td><strong>Slide 13:</strong> Executable kernel soundness/completeness</td><td><code>Executable.lean</code></td><td><code>applyAction</code>, <code>applyAction_sound</code>, <code>applyAction_complete</code>, <code>reachable_iff_run</code></td></tr>
+            <tr><td><strong>Slide 13, Backup E:</strong> Method refinement &amp; attempt ID</td><td><code>MethodRefinement.lean</code></td><td><code>invoke_refines</code>, <code>denied_stutters</code>, <code>runMethods_refines</code>, <code>runMethods_fin_budget_safety</code>, <code>MethodExample.stale_attempt_is_denied</code></td></tr>
+            <tr><td><strong>Slide 14:</strong> Descriptor binding &amp; broker boundary</td><td><code>PathBinding.lean</code>, <code>PublishedBoundary.lean</code></td><td>Post-open object identity preservation; <code>allow-once</code> requirement &amp; timeout/mismatch no-effect witnesses</td></tr>
+          </tbody>
+        </table>
+        <p class="source-note">Inference trees on slides are pedagogical mathematical presentations of the existing Lean 4 proofs above, not separate unmechanized claims.</p>
+      </div>
+      <aside class="notes"></aside>
+    </section>
+  </section>
+
+</div>
+</div>
+
+<nav class="deck-tools" aria-label="Presentation controls">
+  <button type="button" id="notes-button" title="Chinese Speaker Notes for Current Slide (N)">讲词 Notes (N)</button>
+  <button type="button" id="overview-button" title="Slide Overview (O)">Overview (O)</button>
+  <button type="button" id="fragments-button" title="Toggle All Steps Visible (V)">All Steps (V)</button>
+  <button type="button" id="help-button" title="Keyboard Shortcuts (?)">?</button>
+  <a href="index-zh.html" class="lang-switch" title="切换到中文版课件">中文版</a>
+  <span class="deck-page" id="deck-page" aria-live="polite"></span>
+</nav>
+
+<dialog id="notes-dialog" aria-labelledby="notes-title">
+  <div class="dialog-heading">
+    <h2 id="notes-title">本页中文讲词 · Speaker Notes</h2>
+    <button type="button" class="close-dialog" aria-label="Close speaker notes">×</button>
+  </div>
+  <div id="notes-content"></div>
+</dialog>
+
+<dialog id="help-dialog" aria-labelledby="help-title">
+  <div class="dialog-heading">
+    <h2 id="help-title">Keyboard Shortcuts · 演示快捷键</h2>
+    <button type="button" class="close-dialog" aria-label="Close help">×</button>
+  </div>
+  <dl class="help-keys">
+    <dt>Space / →</dt><dd>Advance step-by-step (fragments), then next slide</dd>
+    <dt>←</dt><dd>Previous step or slide</dd>
+    <dt>N</dt><dd>Open/close Chinese speaker notes for the current slide (works offline via <code>file://</code>)</dd>
+    <dt>O / Esc</dt><dd>Toggle thumbnail slide overview</dd>
+    <dt>V</dt><dd>Toggle all fragments expanded / step-by-step mode (or open <code>index.html?all=1</code>)</dd>
+    <dt>↓ (on Slide 16)</dt><dd>Enter Backup Slides A–H below the conclusion slide</dd>
+    <dt>F</dt><dd>Full screen</dd>
+    <dt>Home</dt><dd>Jump back to Title Slide (Slide 1)</dd>
+  </dl>
+</dialog>
+
+<div id="startup-error" role="alert" hidden>Presentation dependencies failed to load. Please keep <code>index.html</code> together with the <code>assets/</code> and <code>vendor/</code> directories.</div>
+
+<script src="vendor/reveal/reveal.js"></script>
+<script src="vendor/reveal/plugin/notes.js"></script>
+<script src="vendor/katex/katex.min.js"></script>
+<script src="assets/notes.js"></script>
+<script src="assets/talk.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+VeriGate pinned OpenClaw/path-object check
+Date: 2026-08-10 (Asia/Shanghai)
+
+External contract
+-----------------
+OpenClaw source-contract target: 2026.8.1 (not an npm release on this date)
+Source snapshot: 176716da74594b1cb44650a4db5f9d20b26ff683
+Hook: before_tool_call
+Official documentation: https://docs.openclaw.ai/plugins/hooks#tool-call-policy
+
+Implementation
+--------------
+prototype/openclaw_adapter.py strictly projects the hook's event and context
+arguments into a trace-only VeriGate request.  The request binds agentId,
+sessionKey, runId, optional session/tool discriminators, toolCallId, requester
+identity, canonical params, and path-object records.
+
+derivedPaths is retained only as provenance because the upstream contract
+documents it as best-effort and possibly incomplete.  A tool must have declared
+path parameters or be explicitly classified unbound.  Existing targets bind
+root, parent and target identities plus target type/change time and platform
+birth time when available.  Missing
+targets bind root, parent and continued leaf absence.  Link/reparse components
+and workspace escapes are rejected.
+
+Checks
+------
+1. The pinned fixture parses and preserves the documented scope fields.
+2. Extra hook fields, missing run scope and inconsistent event/context run ids
+   fail closed.
+3. An unchanged absent target produces one trace without creating the file.
+4. Replacing an existing target changes the action digest, is denied, writes no
+   trace, and leaves the persistent permit available.
+5. Creating an approved-absent leaf before dispatch is likewise denied without
+   permit consumption.
+6. Parameter or toolCallId mutation changes the authority and is denied.
+7. Workspace escape and missing-parent paths fail closed.
+8. A real Windows directory junction is detected as a reparse component and
+   rejected.  The test falls back to a symlink on platforms that permit one.
+9. derivedPaths cannot authorize apply_patch or another unclassified tool.
+10. An unclassified tool fails closed; an explicitly configured pathless tool
+    can be prepared without a path binding.
+11. A malformed dispatch is rejected before the persistent store is reached.
+
+Lean
+----
+VeriGate.PathBinding.pathname_check_has_toctou_counterexample checks the finite
+history verify(A), replace(B), usePath and obtains an effect on B.
+VeriGate.PathBinding.changed_object_is_denied states the equality verifier.
+VeriGate.PathBinding.stable_handle_uses_only_approved proves that every effect
+in an arbitrary finite stable-handle history names the approved object.
+
+Result
+------
+PASS: 11 adapter regressions, 74 total Python regressions, 9 Lean build jobs,
+and the complete Python-to-Lean refinement pipeline passed.
+
+Boundary
+--------
+The adapter is trace-only.  It detects replacement before revalidation but
+does not close replacement after revalidation and before an arbitrary tool
+opens the pathname.  A real connector must pass a stable OS handle or use an
+equivalent cooperating primitive.  The Lean handle theorem states this
+requirement; it does not prove Python, Windows, OpenClaw, or a filesystem.

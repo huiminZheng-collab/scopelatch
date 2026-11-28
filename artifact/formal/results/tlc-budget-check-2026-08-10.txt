@@ -1,0 +1,61 @@
+VeriGate budgeted lifecycle TLC record
+Date: 2026-08-10 (Asia/Shanghai)
+
+Finite universe
+---------------
+Workers: 2
+Permits / maximum effects: 2
+Request shapes: one matching request and three scope mismatches
+Lifecycle: Idle -> Reserved -> Effected -> Committed or Unknown
+Revocation policy: blocks new reservations; a reservation linearized before
+revocation retains its permit and may finish.
+
+Reproduction
+------------
+powershell -ExecutionPolicy Bypass -File .\scripts\run-tlc.ps1 -Model budget
+powershell -ExecutionPolicy Bypass -File .\scripts\run-tlc.ps1 -Model budget-unsafe
+
+BudgetedLifecycle.cfg (expected PASS)
+-------------------------------------
+TLC2: 2.19 of 08 August 2024, revision 5a47802
+Result: Model checking completed. No error has been found.
+Generated states: 716
+Distinct states: 317
+States left on queue: 0
+Complete-state-graph search depth: 10
+
+Checked invariants:
+  TypeOK
+  PermitAccounting
+  EffectAccounting
+  AuditAgreement
+  BudgetSafety
+  ScopeConfinement
+  UnknownIsQuarantined
+
+BudgetedLifecycleUnsafeRetry.cfg (expected FAIL)
+------------------------------------------------
+Result: BudgetSafety violated after seven transitions (eight states including
+the initial state).
+Generated before violation: 568
+Distinct before violation: 276
+States left on queue: 123 (TLC stops at the first violation)
+
+Shortest reported failure shape:
+  1. W1 reserves P1.
+  2. W2 reserves P2.
+  3. W1 executes P1.
+  4. W1 crashes after the effect; P1 becomes outcome-unknown.
+  5. The unsafe policy restores P1 to a retryable reservation.
+  6. W1 executes P1 a second time.
+  7. W2 executes P2.
+
+The grant contains two permits but the trace produces three external effects.
+The repaired model never returns an effected or outcome-unknown permit to the
+available budget. Resolution may commit it or retire it, but cannot retry it
+without external idempotency evidence.
+
+Scope
+-----
+These results exhaust the configured two-worker/two-permit model. They do not
+prove an unbounded theorem or exactly-once behavior of an external service.

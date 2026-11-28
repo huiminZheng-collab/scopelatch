@@ -1,0 +1,40 @@
+VeriGate TLA+ / TLC validation record
+Date: 2026-08-10 (Asia/Shanghai)
+
+Toolchain
+---------
+TLC2: 2.19 of 08 August 2024, revision 5a47802 (TLA+ tools v1.7.4)
+JAR SHA-1: bee4a54f3ee3d4afc347c3240ec2d9e93b075104
+Java: JetBrains Runtime OpenJDK 17.0.11
+Search: breadth-first, one worker, deadlock checking disabled by the model configs
+
+Reproduction
+------------
+powershell -ExecutionPolicy Bypass -File .\scripts\run-tlc.ps1 -Model fixed
+powershell -ExecutionPolicy Bypass -File .\scripts\run-tlc.ps1 -Model naive
+
+ApprovalLifecycle.tla (expected PASS)
+-------------------------------------
+Exit code: 0
+Result: Model checking completed. No error has been found.
+Generated states: 47
+Distinct states: 29
+States left on queue: 0
+Complete-state-graph search depth: 8 (including the initial state)
+
+NaiveApproval.tla (expected FAIL)
+---------------------------------
+Exit code: non-zero because AtMostOnce is violated, as intended.
+Counterexample transitions:
+  1. W1 checks the unconsumed approval.
+  2. W1 executes the effect.
+  3. W2 checks the still-unconsumed approval.
+  4. W2 executes a second effect.
+TLC reported five states including the initial state, 15 generated states and
+12 distinct states before stopping at the invariant violation.
+
+Interpretation
+--------------
+The fixed TLC model and the independent Python checker agree on 29 reachable
+states. This is exhaustive for the configured finite model, not an unbounded
+mathematical proof and not a guarantee of exactly-once external side effects.

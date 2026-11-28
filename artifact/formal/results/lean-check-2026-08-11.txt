@@ -1,0 +1,105 @@
+ScopeLatch canonical Lean check
+Date: 2026-08-11 (Asia/Shanghai)
+Toolchain: Lean 4.32.2, Std only
+
+Command:
+  powershell -ExecutionPolicy Bypass -File .\scripts\run-lean.ps1
+
+Result:
+  Build completed successfully: 15 jobs.
+  VeriGate.ActorBoundEnvelope built successfully.
+  VeriGate.AuthenticatedEnvelope built successfully.
+  VeriGate.ConfirmationProvenance built successfully.
+  VeriGate.MultiMonitor built successfully.
+  VeriGate top-level library built successfully.
+  The recursive source scan rejected no sorry/admit proof placeholders.
+  The axiom audit completed for every name in VeriGate/Audit.lean.
+
+Full theorem audit
+------------------
+
+No axioms:
+  VeriGate.PathBinding.pathname_check_has_toctou_counterexample
+
+[propext]:
+  VeriGate.ApprovalResolution.legacy_timeout_allow_counterexample
+  VeriGate.ApprovalResolution.legacy_timeout_deny_is_denied
+  VeriGate.ApprovalResolution.strict_timeout_closes
+  VeriGate.ApprovalResolution.strict_allowAlways_closes
+  VeriGate.ApprovalResolution.strict_digest_mismatch_has_no_effect
+  VeriGate.ApprovalResolution.strict_allow_once_effect_once
+  VeriGate.ConfirmationProvenance.terminal_nonrevival
+  VeriGate.ConfirmationProvenance.timeout_then_late_allow_has_no_authority
+  VeriGate.ConfirmationProvenance.restart_and_replan_cannot_confirm
+  VeriGate.ConfirmationProvenance.two_budget_rejects_third_issue
+  VeriGate.applyAction_sound
+  VeriGate.applyAction_complete
+  VeriGate.reachable_iff_run
+  VeriGate.denied_stutters
+  VeriGate.MethodExample.stale_attempt_is_denied
+  VeriGate.RecoveryExample.ambiguous_recovery
+  VeriGate.PathBinding.changed_object_is_denied
+  VeriGate.PathBinding.closed_executor_dispatch_stutters
+  VeriGate.PathBinding.consumed_executor_dispatch_stutters
+  VeriGate.PublishedBoundary.timeout_has_no_effect
+  VeriGate.PublishedBoundary.allow_always_has_no_effect
+  VeriGate.PublishedBoundary.mismatch_retires_authority
+  VeriGate.PublishedBoundary.crash_unknown_does_not_retry
+  VeriGate.PublishedBoundary.pre_effect_crash_is_ambiguous
+
+[propext, Quot.sound]:
+  VeriGate.ApprovalResolution.strict_run_emits_at_most_one
+  VeriGate.ApprovalResolution.strict_run_effect_matches_receipt
+  VeriGate.ActorBoundEnvelope.full_budget_chain
+  VeriGate.ActorBoundEnvelope.effect_actor_matches_approved_principal
+  VeriGate.ActorBoundEnvelope.effect_has_exact_field_ui_approval
+  VeriGate.ActorBoundEnvelope.UnsafeActorExample.actor_check_removal_allows_cross_principal_effect
+  VeriGate.AuthenticatedEnvelope.unissued_seal_cannot_confirm
+  VeriGate.AuthenticatedEnvelope.attacker_guess_cannot_confirm
+  VeriGate.AuthenticatedEnvelope.field_mutation_stutters
+  VeriGate.AuthenticatedEnvelope.reused_challenge_cannot_confirm
+  VeriGate.AuthenticatedEnvelope.timeout_then_signed_late_delivery_has_no_authority
+  VeriGate.AuthenticatedEnvelope.signed_matching_envelope_effect_once
+  VeriGate.ConfirmationProvenance.capacity_nonincreasing_without_confirmation
+  VeriGate.invoke_refines
+  VeriGate.invoke_emits_at_most_one
+  VeriGate.runMethods_refines
+  VeriGate.runMethods_eventLog
+  VeriGate.MultiMonitor.first_monitor_safe
+  VeriGate.MultiMonitor.one_root_many_subagents_share_budget
+  VeriGate.MultiMonitor.one_root_many_subagents_preserve_actor_binding
+  VeriGate.MultiMonitor.local_budget_safe_not_globally_compositional
+  VeriGate.MultiMonitor.two_independent_roots_can_duplicate_one_approval
+  VeriGate.MultiMonitor.same_sealed_confirmation_has_two_effects
+  VeriGate.durable_reachable_safe
+  VeriGate.TemporalPolicy.phase_capacity_antitone
+  VeriGate.TemporalPolicy.permitted_later_implies_earlier
+  VeriGate.TemporalPolicy.history_policy_tightens
+  VeriGate.TemporalPolicy.history_budget_monotone
+  VeriGate.TemporalPolicy.history_permission_does_not_appear
+  VeriGate.TemporalPolicy.resetting_age_would_reopen_medium
+  VeriGate.PathBinding.stable_handle_uses_only_approved
+  VeriGate.PathBinding.stable_executor_uses_only_approved_once
+  VeriGate.PublishedBoundary.effects_at_most_once
+  VeriGate.PublishedBoundary.effects_match_approved_digest
+  VeriGate.PublishedBoundary.effects_require_explicit_allow_once
+  VeriGate.UnsafeExample.one_permit_two_effects
+
+[propext, Classical.choice, Quot.sound]:
+  VeriGate.AuthenticatedEnvelope.full_budget_chain
+  VeriGate.AuthenticatedEnvelope.effect_has_matching_ui_approval
+  VeriGate.ConfirmationProvenance.full_budget_chain
+  VeriGate.budget_safety
+  VeriGate.run_fin_budget_safety
+  VeriGate.runMethods_fin_budget_safety
+  VeriGate.durable_budget_safety
+  VeriGate.durable_fin_budget_safety
+
+Interpretation
+--------------
+The listed dependencies are standard Lean logical/quotient principles reported
+by `#print axioms`. The development declares no project-specific axioms and
+contains no accepted sorry/admit placeholders. This canonical log records the
+complete 15-job build and full audit; focused witness details remain in
+`authenticated-envelope-check-2026-08-11.txt` and
+`actor-collusion-lean-check-2026-08-11.txt`.

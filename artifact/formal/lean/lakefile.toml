@@ -1,0 +1,6 @@
+name = "verigate_formal"
+version = "0.1.0"
+defaultTargets = ["VeriGate"]
+
+[[lean_lib]]
+name = "VeriGate"

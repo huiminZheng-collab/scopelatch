@@ -1,0 +1,76 @@
+ScopeLatch authenticated-envelope check
+Date: 2026-08-11 (Asia/Shanghai)
+
+Executable authentication boundary
+----------------------------------
+Command:
+  python -m unittest tests.test_authenticated_approval -v
+
+Result:
+  16 tests passed.
+  HMAC-SHA-256 binds schema, explicit allow-once decision, principal,
+  session, request, action digest, budget, and the monitor challenge.
+  A second domain-separated HMAC seals the host-established actor context,
+  and every monitor-minted permit binds the authority domain, request,
+  confirmation, approved principal/session, action digest, and permit ID.
+  Checked cases include wrong-key forgery, mutation of every bound field,
+  mutation without resigning, exact duplicate delivery, cross-request replay,
+  challenge reuse, timeout followed by a valid late envelope, eight concurrent
+  duplicate deliveries, snapshot restoration, and snapshot binding forgery.
+  Four two-principal regressions additionally cover correct independent use,
+  cross-principal/wrong-key/wrong-domain rejection without counter changes,
+  16-way admission/effect races, and actor-bound recovery with audit-tamper
+  rejection and post-recovery replay denial.
+
+Full Python regression
+----------------------
+Command:
+  python -m unittest discover -s tests -v
+
+Result:
+  Ran 139 tests in 8.781s
+  OK
+
+Lean 4.32.2 symbolic authentication composition
+------------------------------------------------
+Command:
+  powershell -ExecutionPolicy Bypass -File .\scripts\run-lean.ps1
+
+Result:
+  Build completed successfully (15 jobs).
+  The no-sorry/no-admit source check and axiom audit passed.
+
+New audited theorems:
+  VeriGate.AuthenticatedEnvelope.full_budget_chain
+  VeriGate.AuthenticatedEnvelope.effect_has_matching_ui_approval
+  VeriGate.AuthenticatedEnvelope.unissued_seal_cannot_confirm
+  VeriGate.AuthenticatedEnvelope.attacker_guess_cannot_confirm
+  VeriGate.AuthenticatedEnvelope.field_mutation_stutters
+  VeriGate.AuthenticatedEnvelope.reused_challenge_cannot_confirm
+  VeriGate.AuthenticatedEnvelope.timeout_then_signed_late_delivery_has_no_authority
+  VeriGate.AuthenticatedEnvelope.signed_matching_envelope_effect_once
+  VeriGate.ActorBoundEnvelope.full_budget_chain
+  VeriGate.ActorBoundEnvelope.effect_actor_matches_approved_principal
+  VeriGate.ActorBoundEnvelope.effect_has_exact_field_ui_approval
+  VeriGate.ActorBoundEnvelope.UnsafeActorExample.actor_check_removal_allows_cross_principal_effect
+  VeriGate.MultiMonitor.local_budget_safe_not_globally_compositional
+  VeriGate.MultiMonitor.same_sealed_confirmation_has_two_effects
+
+Interpretation and boundary
+---------------------------
+The Lean seals and permits are symbolic unforgeability abstractions. They prove
+that an effect in the composed protocol requires a prior trusted UI-approval
+event whose principal, session, request, digest, budget, and challenge exactly
+match the monitor request, and that the effect actor equals the approved
+principal when the protected boundary supplies a host-authenticated actor.
+The checked ablation demonstrates that a numerical one-use budget alone does
+not prevent cross-principal consumption. The two-monitor counterexample also
+shows that local budgets do not compose across independent ledgers without a
+shared linearizable owner or provably disjoint authority domains.
+
+This is not a computational proof of HMAC-SHA-256, a proof that an actual UI
+displayed those fields, a proof of host identity, or a refinement proof for
+Python, OpenClaw JavaScript, SQLite, or the operating system. The executable
+actor signer is a trusted-host reference operation: its key and invocation
+must remain outside model/tool control, and it must sign only identities the
+host has already authenticated. Explicit delegation is not modeled.

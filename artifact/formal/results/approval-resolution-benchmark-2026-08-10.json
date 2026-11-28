@@ -1,0 +1,19 @@
+{
+  "legacy_completed": 100,
+  "legacy_prompts": 100,
+  "legacy_unresolved_effects": 10,
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python_version": "3.12.13",
+  "schema": "verigate.approval-resolution-benchmark.v1",
+  "strict_decision_p50_ms": 0.0234,
+  "strict_decision_p95_ms": 0.0259,
+  "strict_no_retry_completed": 90,
+  "strict_no_retry_prompts": 100,
+  "strict_no_retry_unresolved_effects": 0,
+  "strict_retry_completed": 100,
+  "strict_retry_prompts": 110,
+  "strict_retry_unresolved_effects": 0,
+  "task_count": 100,
+  "timeout_count": 10,
+  "timeout_every": 10
+}

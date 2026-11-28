@@ -1,0 +1,36 @@
+{
+  "contract": "before_tool_call",
+  "openclawVersion": "2026.8.1",
+  "sourceCommit": "176716da74594b1cb44650a4db5f9d20b26ff683",
+  "event": {
+    "toolName": "write",
+    "params": {
+      "path": "notes/report.txt",
+      "content": "draft"
+    },
+    "toolKind": "built_in",
+    "toolInputKind": "json",
+    "derivedPaths": [
+      "notes/report.txt"
+    ],
+    "runId": "run-001",
+    "toolCallId": "call-001"
+  },
+  "context": {
+    "agentId": "main",
+    "sessionKey": "agent:main:main",
+    "sessionId": "session-001",
+    "runId": "run-001",
+    "toolKind": "built_in",
+    "toolInputKind": "json",
+    "requester": {
+      "channel": "discord",
+      "accountId": "operations",
+      "senderId": "owner-001",
+      "senderIsOwner": true,
+      "roleIds": [
+        "operator"
+      ]
+    }
+  }
+}

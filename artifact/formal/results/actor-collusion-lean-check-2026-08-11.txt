@@ -1,0 +1,72 @@
+ScopeLatch actor-binding and multi-monitor Lean check
+Date: 2026-08-11 (Asia/Shanghai)
+
+Command
+-------
+  powershell -ExecutionPolicy Bypass -File .\scripts\run-lean.ps1
+
+Result
+------
+  Build completed successfully (15 jobs).
+  The recursive no-sorry/no-admit source check passed.
+  The axiom audit completed successfully.
+
+Actor-bound authenticated approval
+----------------------------------
+Module:
+  formal/lean/VeriGate/ActorBoundEnvelope.lean
+
+Audited results:
+  VeriGate.ActorBoundEnvelope.full_budget_chain
+  VeriGate.ActorBoundEnvelope.effect_actor_matches_approved_principal
+  VeriGate.ActorBoundEnvelope.effect_has_exact_field_ui_approval
+  VeriGate.ActorBoundEnvelope.UnsafeActorExample.actor_check_removal_allows_cross_principal_effect
+
+The repaired symbolic protocol carries the complete approved payload and
+approved actor in a monitor-minted permit. Admission and effect transitions
+receive the actual actor and require equality with the payload principal. For
+arbitrary finite histories, every logged effect actor equals the approved
+principal, the complete payload/digest remains bound, a prior exact-field UI
+approval exists, and N_effect <= N_admit <= N_issue <= budget.
+
+The checked ablation removes the actor comparisons from admission and effect.
+Principal 1 receives a one-use approval and permit; colluding principal 2 then
+admits and effects it. The numeric budget chain remains locally true (1 <= 1
+<= 1 <= 1), while the effect log records actor 2. This separates budget safety
+from actor confinement.
+
+Single-root composition and two-root non-composition
+----------------------------------------------------
+Module:
+  formal/lean/VeriGate/MultiMonitor.lean
+
+Audited results:
+  VeriGate.MultiMonitor.first_monitor_safe
+  VeriGate.MultiMonitor.one_root_many_subagents_share_budget
+  VeriGate.MultiMonitor.one_root_many_subagents_preserve_actor_binding
+  VeriGate.MultiMonitor.local_budget_safe_not_globally_compositional
+  VeriGate.MultiMonitor.two_independent_roots_can_duplicate_one_approval
+  VeriGate.MultiMonitor.same_sealed_confirmation_has_two_effects
+
+For any finite worker-labeled schedule, `runOneRoot` erases the untrusted
+worker labels and routes the interleaved actions through one monitor state.
+The checked theorems prove that the aggregate effects remain at most the one
+approved budget and that every logged effect actor remains the approved
+principal. The worker set is unbounded because labels are arbitrary natural
+numbers and the schedule is universally quantified.
+
+Two independent repaired monitor states consume the same exact symbolic
+UI-sealed payload with budget one. Each state individually has issued =
+admitted = effects = 1 and satisfies its full Safe predicate. Their aggregate
+effect count is 2 > 1. Therefore the single-monitor theorem is not globally
+compositional without a shared linearizable slot ledger or a provably disjoint
+authorization-domain partition.
+
+Boundary
+--------
+The permit and UI seals are symbolic authenticity abstractions. The theorems
+do not verify HMAC, host actor identity, Python, OpenClaw, a distributed
+ledger, or that worker labels came from a real subagent mechanism. The
+standard Lean logical dependencies
+reported for these theorems are propext and Quot.sound; no project-specific
+axioms, sorry, or admit placeholders are used.

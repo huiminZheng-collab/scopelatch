@@ -1,0 +1,56 @@
+VeriGate finite-state lifecycle check
+depth bound: 12
+universe: 2 workers, 4 request shapes, 1 grant, epochs {1,2}
+
+[FAIL] NaiveCheckThenUse (expected FAIL)
+  states=15, transitions=17, max_depth=4, truncated=false
+  violation: AtMostOnce violated: one grant produced multiple effects
+  shortest counterexample:
+    1. w1: check grant == unused
+    2. w1: perform external effect
+    3. w2: check grant == unused
+    4. w2: perform external effect
+
+[PASS] FixedLifecycle (expected PASS)
+  states=29, transitions=46, max_depth=7, truncated=false
+
+[FAIL] AblationNoTaskBinding (expected FAIL)
+  states=15, transitions=32, max_depth=2, truncated=false
+  violation: ScopeConfinement violated: effect does not match task/session/action/epoch
+  shortest counterexample:
+    1. w1: reserve wrong-task at epoch 1
+    2. w1: perform wrong-task
+
+[FAIL] AblationNoSessionBinding (expected FAIL)
+  states=15, transitions=32, max_depth=2, truncated=false
+  violation: ScopeConfinement violated: effect does not match task/session/action/epoch
+  shortest counterexample:
+    1. w1: reserve wrong-session at epoch 1
+    2. w1: perform wrong-session
+
+[FAIL] AblationNoActionBinding (expected FAIL)
+  states=15, transitions=32, max_depth=2, truncated=false
+  violation: ScopeConfinement violated: effect does not match task/session/action/epoch
+  shortest counterexample:
+    1. w1: reserve wrong-action at epoch 1
+    2. w1: perform wrong-action
+
+[FAIL] AblationNoEpochBinding (expected FAIL)
+  states=35, transitions=56, max_depth=5, truncated=false
+  violation: ScopeConfinement violated: effect does not match task/session/action/epoch
+  shortest counterexample:
+    1. end task and increment epoch
+    2. start next task generation
+    3. restore stale snapshot with grant marked Active
+    4. w1: reserve good at epoch 2
+    5. w1: perform good
+
+[FAIL] AblationRetryUnknownOutcome (expected FAIL)
+  states=40, transitions=69, max_depth=5, truncated=false
+  violation: AtMostOnce violated: one grant produced multiple effects
+  shortest counterexample:
+    1. w1: reserve good at epoch 1
+    2. w1: perform good
+    3. crash after effect; outcome becomes unknown
+    4. w1: reserve good at epoch 1
+    5. w1: perform good

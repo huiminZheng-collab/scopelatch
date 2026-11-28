@@ -1,0 +1,22 @@
+{
+  "accepted_p50_ms": 16.5395,
+  "accepted_p95_ms": 19.4332,
+  "actions_per_phase": 100,
+  "batch_approvals": 1,
+  "burst_allowed": 100,
+  "cooling_allowed": 50,
+  "cooling_confirmation_required": 50,
+  "denied_p50_ms": 0.0161,
+  "denied_p95_ms": 0.0563,
+  "expired_denied": 50,
+  "individual_prompt_baseline": 150,
+  "journal_mode": "wal",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python_version": "3.12.13",
+  "remaining_uses": 50,
+  "schema": "verigate.temporal-benchmark.v1",
+  "sqlite_version": "3.50.4",
+  "synchronous": 2,
+  "synthetic_prompts_avoided": 149,
+  "trace_records": 150
+}

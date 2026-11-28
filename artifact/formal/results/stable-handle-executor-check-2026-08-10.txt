@@ -1,0 +1,59 @@
+VeriGate stable-handle executor check
+=====================================
+
+Environment
+-----------
+Python 3.12.13
+Windows-11-10.0.26200-SP0
+SQLite 3.50.4
+
+Reproduction
+------------
+python -W error::ResourceWarning -m unittest \
+  tests.test_stable_handle_executor -v
+
+Result
+------
+PASS: 12 tests.
+
+Checked boundary
+----------------
+1. Only one existing regular file and the exact whole-file read/write parameter
+   shapes are accepted. Creation, truncation-at-open, directories, special
+   files, edits, multiple operands and payloads above 1 MiB fail closed.
+2. The hook projection and payload are sealed before issue; later mutation of
+   the caller's original event cannot change the effect.
+3. No descriptor is held during human approval. After one-use issue but before
+   reservation, the file is opened without O_CREAT/O_TRUNC; fstat device/file
+   identity, type and object generation must equal the approved binding.
+   Windows uses birth time; platforms without it use strict change time.
+4. Durable one-use reservation happens while that descriptor remains live. The
+   effect path uses only lseek/read/write/ftruncate/fsync on the descriptor and
+   never resolves the pathname again.
+5. Replacement between pathname binding and descriptor open is detected by
+   the object-identity mismatch before persistent reservation.
+6. Replacement and delete/recreate after descriptor open cannot redirect the
+   effect. On this Windows host both namespace operations were denied with
+   PermissionError; the portable success branches preserve the new path object
+   while the descriptor continues to refer to the old object.
+7. Closed handles and wrong tokens are denied before reservation. Eight
+   concurrent dispatches on one call produce exactly one committed effect.
+8. A deterministic crash after the real write closes the descriptor. Exclusive
+   restart recovery quarantines the prepared permit as outcome-unknown and no
+   automatic replay is admitted.
+
+Lean connection
+---------------
+The ExecutorPhase model in VeriGate/PathBinding.lean uses available, consumed
+and closed phases. Lean proves over arbitrary finite replace/close/dispatch
+histories that every effect targets the approved object, at most one effect is
+recorded, and dispatch from consumed or closed phases stutters.
+
+Scope
+-----
+This is a cooperating research executor, not a sandbox or installed OpenClaw
+plugin. It trusts in-process code not to bypass the boundary and does not prove
+CPython, Windows/POSIX descriptor semantics, filesystem or storage hardware.
+Stable object identity does not freeze concurrent changes to the same object's
+contents and does not eliminate hard-link aliases. Real OpenClaw task replay,
+creation/edit semantics, and user-experience evaluation remain open.

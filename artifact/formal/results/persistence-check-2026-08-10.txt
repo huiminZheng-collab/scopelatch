@@ -1,0 +1,46 @@
+VeriGate crash-conservative persistence check
+Date: 2026-08-10 (Asia/Shanghai)
+
+Toolchain
+---------
+Python 3.12.13 (MSC v.1944, 64 bit)
+SQLite 3.50.4 through Python sqlite3
+
+Command
+-------
+<python.exe> -m unittest tests.test_persistent_adapter -v
+
+Result
+------
+12 tests passed in 1.329 seconds.
+
+Checked scenarios
+-----------------
+1. SQLite reports journal_mode=wal, synchronous=2 (FULL), and foreign_keys=1.
+2. A normal effect commits durably and survives reopening the database.
+3. Loss after durable prepare but before the callback makes no effect; startup
+   recovery still quarantines the permit as unknown and never restores it.
+4. Loss after the callback but before outcome commit records one external
+   witness effect; recovery quarantines the permit and refuses automatic retry.
+5. Loss after outcome commit preserves a known committed result.
+6. A callback exception is treated as ambiguous rather than proof of failure.
+7. Failed external resolution retires the permit without restoring budget.
+8. Scope and action mismatch denials leave the durable snapshot unchanged.
+9. Sixteen concurrent invocations over two permits produce exactly two
+   committed effects with distinct stable idempotency keys.
+10. A second live adapter cannot acquire the database's OS-held lease.
+11. Explicit adapter close releases the lease for the next owner.
+12. A real child process acquires the lease; while it is alive the parent is
+    denied, and after process termination the OS releases the lock so that the
+    parent can reopen the database.
+
+Boundary
+--------
+The lease test uses real process termination, but the tool-call crash windows
+remain deterministic exceptions; there are no kernel-crash, corruption, or
+power-cut experiments.  Exclusivity assumes every database user cooperates on
+the same persistent lock-file protocol; it is not a distributed lease.  The
+test checks configured SQLite modes and observable transactions, not the VFS,
+filesystem, storage hardware, OS lock implementation, CPython runtime or
+downstream service.  The adapter provides conservative at-most-once
+authorization and explicit unknown outcomes, not exactly-once external effects.
